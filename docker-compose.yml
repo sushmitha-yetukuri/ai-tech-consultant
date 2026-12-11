@@ -1,0 +1,69 @@
+# One command: `docker compose up --build`
+# Part 1 ships the Brain for real; inbox and scope are placeholders that answer /health
+# until their parts replace them (Part 10 rewires this file).
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-brain}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-brain}
+      POSTGRES_DB: ${POSTGRES_DB:-brain}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-brain} -d ${POSTGRES_DB:-brain}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  brain:
+    build: ./task1-knowledge-brain
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-brain}:${POSTGRES_PASSWORD:-brain}@db:5432/${POSTGRES_DB:-brain}
+      MODEL_FAST: ${MODEL_FAST:-claude-haiku-5-5}
+      MODEL_STRONG: ${MODEL_STRONG:-claude-sonnet-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      BRAIN_API_KEY: ${BRAIN_API_KEY:-change-me}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
+      SITEMAP_URL: ${SITEMAP_URL:-https://support.brilliantdirectories.com/support/sitemap.xml}
+      CRAWL_CONCURRENCY: ${CRAWL_CONCURRENCY:-2}
+      CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-1.0}
+    ports:
+      - "8000:8000"
+
+  # PLACEHOLDER (Task 2, TypeScript, port 3000): replaced in Parts 6-7 / 10.
+  inbox:
+    image: node:22-alpine
+    command:
+      - node
+      - -e
+      - "require('http').createServer((q,r)=>{r.setHeader('content-type','application/json');r.end(JSON.stringify({status:'placeholder',service:'inbox-agent'}))}).listen(3000)"
+    environment:
+      BRAIN_URL: http://brain:8000
+    depends_on:
+      - brain
+    ports:
+      - "3000:3000"
+
+  # PLACEHOLDER (Task 3, Python, port 8100): replaced in Parts 8-9 / 10.
+  scope:
+    image: python:3.12-slim
+    command:
+      - python
+      - -c
+      - "import http.server as h,json\nclass H(h.BaseHTTPRequestHandler):\n    def do_GET(s):\n        s.send_response(200);s.send_header('content-type','application/json');s.end_headers();s.wfile.write(json.dumps({'status':'placeholder','service':'meeting-to-scope'}).encode())\nh.HTTPServer(('0.0.0.0',8100),H).serve_forever()"
+    environment:
+      BRAIN_URL: http://brain:8000
+    depends_on:
+      - brain
+    ports:
+      - "8100:8100"
+
+volumes:
+  pgdata:

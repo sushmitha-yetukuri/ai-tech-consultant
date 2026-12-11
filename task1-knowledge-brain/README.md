@@ -1,0 +1,24 @@
+# Task 1: Knowledge Brain (Python, port 8000)
+
+Shared knowledge service. Tasks 2 and 3 call it over HTTP only.
+
+## Part 1: scaffold (done)
+
+- `app/main.py`: FastAPI app. `GET /health` (200 ok, 503 degraded when the DB is down). `POST /query` validates input and returns 501 until Part 4.
+- `app/models.py`: typed `/query` contract (`QueryRequest`, `QueryResponse`, `Source`).
+- `app/config.py`: settings from env. `MODEL_FAST`, `MODEL_STRONG` and `DATABASE_URL` have no defaults.
+- `app/db.py`: asyncpg pool, retry on connect, forward-only SQL migrations with a lock and a `schema_migrations` table.
+- `migrations/001_init.sql`: `pages`, `chunks` (pgvector + generated `tsv`), `escalations`, `expert_knowledge`, `llm_calls`. The vector size comes from `EMBEDDING_DIM` (default 1024). Changing it later needs a new migration.
+
+### Run
+
+From the repo root: `docker compose up --build` (Brain at http://localhost:8000/health).
+
+### Test
+
+```bash
+pip install -r requirements-dev.txt
+pytest                       # unit tests, no database needed
+TEST_DATABASE_URL=postgresql://user:pw@localhost:5432/postgres pytest   # adds the migration test
+```
+The migration test creates and drops its own throwaway database.
