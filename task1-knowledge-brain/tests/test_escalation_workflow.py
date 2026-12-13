@@ -1,13 +1,9 @@
 from __future__ import annotations
 
-import os
 import uuid
-from pathlib import Path
 
-import asyncpg
 import pytest
 
-from app.db import PostgresDatabase
 from app.escalation import service as escalation_module
 from app.escalation.service import EscalationConflict, EscalationService
 from retrieval.index import ArticleIndexer
@@ -18,29 +14,6 @@ class TestEmbeddingProvider:
 
     async def embed(self, text: str) -> list[float]:
         return [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
-
-
-@pytest.fixture
-async def postgres_db():
-    dsn = os.environ.get("TEST_DATABASE_URL")
-    if not dsn:
-        pytest.skip("TEST_DATABASE_URL not set")
-    name = "p4_" + uuid.uuid4().hex[:10]
-    admin = await asyncpg.connect(dsn)
-    await admin.execute(f'CREATE DATABASE "{name}"')
-    await admin.close()
-    test_dsn = dsn.rpartition("/")[0] + "/" + name
-    migrations = Path(__file__).resolve().parents[1] / "migrations"
-    database = PostgresDatabase(test_dsn, migrations, embedding_dim=8)
-    await database.connect(attempts=1)
-    await database.migrate()
-    try:
-        yield database
-    finally:
-        await database.close()
-        admin = await asyncpg.connect(dsn)
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        await admin.close()
 
 
 @pytest.mark.anyio

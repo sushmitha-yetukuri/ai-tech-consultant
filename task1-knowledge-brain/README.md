@@ -22,3 +22,7 @@ pytest                       # unit tests, no database needed
 TEST_DATABASE_URL=postgresql://user:pw@localhost:5432/postgres pytest   # adds the migration test
 ```
 The migration test creates and drops its own throwaway database.
+
+## Part 5: Daily refresh and evaluation
+
+The Brain runs a daily refresh loop after startup and exposes protected `POST /ingestion/run`, `GET /ingestion/status`, and `POST /ingestion/rollback` controls. Refreshes save prior article JSON versions, follow the current sitemap, crawl changed pages, deactivate removed page chunks, and index saved articles. Rollback restores the preceding archived content and replaces its searchable chunks. Evaluation cases live in `evaluation/cases.jsonl`; run `python -m evaluation.runner` to compare vector, keyword, and hybrid retrieval. Run the command again with another configured `--model-strong` to create a separate real CSV. The harness records lexical term coverage, citation and abstention checks, measured latency, and logged Claude cost per case. It does not generate placeholder result files.

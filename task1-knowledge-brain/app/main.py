@@ -14,8 +14,11 @@ from app.config import get_settings
 from app.db import Database, PostgresDatabase
 from app.models import ErrorResponse, HealthResponse
 from app.escalation.service import EscalationService
+from app.routes import ingestion as ingestion_routes
 from app.routes import escalations as escalation_routes
 from app.routes import query as query_routes
+from ingestion.config import IngestionSettings
+from scheduler.refresh import RefreshScheduler
 
 
 def _default_database() -> Database:
@@ -25,7 +28,8 @@ def _default_database() -> Database:
 
 def create_app(db: Database | None = None, auto_migrate: bool | None = None, *,
                api_key: str | None = None, query_service: object | None = None,
-               escalation_service: EscalationService | None = None) -> FastAPI:
+               escalation_service: EscalationService | None = None,
+               refresh_scheduler: RefreshScheduler | None = None) -> FastAPI:
     settings = get_settings()
 
     @asynccontextmanager
@@ -39,8 +43,14 @@ def create_app(db: Database | None = None, auto_migrate: bool | None = None, *,
         app.state.api_key = settings.brain_api_key if api_key is None else api_key
         app.state.query_service = query_service
         app.state.escalation_service = escalation_service
-        yield
-        await database.close()
+        scheduler = refresh_scheduler or RefreshScheduler(database, IngestionSettings())
+        app.state.refresh_scheduler = scheduler
+        await scheduler.start()
+        try:
+            yield
+        finally:
+            await scheduler.close()
+            await database.close()
 
     app = FastAPI(
         title="Knowledge Brain",
@@ -73,6 +83,7 @@ def create_app(db: Database | None = None, auto_migrate: bool | None = None, *,
 
     app.include_router(query_routes.router)
     app.include_router(escalation_routes.router)
+    app.include_router(ingestion_routes.router)
 
     ui_dir = Path(__file__).resolve().parents[1] / "ui"
 
