@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from ingestion.models import Article, Block, Section
+from ingestion.models import Article, Block, ImageRef, Section
 from retrieval.chunking import ChunkSettings, chunk_article
 from retrieval.index import ArticleIndexer
 
@@ -47,6 +47,8 @@ class FakeConnection:
         self.page = None
         self.sql: list[str] = []
         self.fetch_rows = []
+        self.prior_images = []
+        self.inserted_chunks: list[tuple] = []
 
     @asynccontextmanager
     async def transaction(self):
@@ -60,10 +62,14 @@ class FakeConnection:
 
     async def fetch(self, sql, *args):
         self.sql.append(sql)
+        if "SELECT heading, text FROM chunks" in sql:
+            return self.prior_images
         return self.fetch_rows
 
     async def execute(self, sql, *args):
         self.sql.append(sql)
+        if sql.startswith("INSERT INTO chunks"):
+            self.inserted_chunks.append(args)
         if sql.startswith("INSERT INTO pages"):
             self.page = {"content_hash": args[1], "active": True}
 
@@ -75,6 +81,11 @@ class FakePool:
     @asynccontextmanager
     async def acquire(self):
         yield self.connection
+
+
+class FakeVision:
+    async def describe(self, image, cache, context=""):
+        return "image-sha256", "Advanced Filters shows Region and an Exclude inactive toggle."
 
 
 @pytest.mark.anyio
@@ -96,3 +107,26 @@ async def test_deactivate_marks_chunks_and_page_inactive(anyio_backend) -> None:
     indexer = ArticleIndexer(FakePool(conn), FakeEmbedding())
     assert await indexer.deactivate_article("https://example.test/help/profile")
     assert any("UPDATE chunks SET active=FALSE" in sql for sql in conn.sql)
+
+
+@pytest.mark.anyio
+async def test_screenshot_only_fact_is_indexed_and_returned_by_search(anyio_backend) -> None:
+    source = article("")
+    source.sections[0].blocks = []
+    source.images = [ImageRef(image_id="screen-1", url="https://example.test/filter.png",
+                              section=["Advanced Filters"])]
+    conn = FakeConnection()
+    indexer = ArticleIndexer(FakePool(conn), FakeEmbedding(), vision=FakeVision())
+
+    assert await indexer.upsert_article(source)
+    image_insert = next(row for row in conn.inserted_chunks if row[2].startswith("Image description:"))
+    assert "Advanced Filters" in image_insert[1] and "Region" in image_insert[2]
+    assert any("'image'" in sql for sql in conn.sql)
+    conn.fetch_rows = [{"page_url": source.url, "heading": image_insert[1], "text": image_insert[2],
+                        "image_url": image_insert[3], "kind": "image", "score": 1.0}]
+
+    results = await indexer.search("Exclude inactive", mode="keyword")
+    assert len(results) == 1
+    assert results[0].kind == "image"
+    assert "Exclude inactive" in results[0].snippet
+    assert results[0].image_url == "https://example.test/filter.png"

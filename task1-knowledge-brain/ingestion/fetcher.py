@@ -103,11 +103,12 @@ class RateLimiter:
     async def wait(self) -> None:
         async with self._lock:
             now = self._mono()
-            start = max(now, self._next)
-            self._next = start + self.interval
-        pause = start - now
-        if pause > 0:
-            await self._sleep(pause)
+            pause = max(0.0, self._next - now)
+            if pause > 0:
+                # Hold the lock while sleeping and schedule from the actual wake time.
+                # Otherwise delayed sleepers can bunch up and start back-to-back.
+                await self._sleep(pause)
+            self._next = self._mono() + self.interval
 
 
 def parse_retry_after(value: str | None) -> float | None:
