@@ -7,6 +7,8 @@ COPY app ./app
 COPY ingestion ./ingestion
 COPY multimodal ./multimodal
 COPY retrieval ./retrieval
+COPY ui ./ui
+COPY prompts ./prompts
 COPY migrations ./migrations
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=10 CMD python -c "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=2)"

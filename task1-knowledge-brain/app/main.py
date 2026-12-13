@@ -1,19 +1,21 @@
 """Knowledge Brain API (port 8000). Part 1: health + typed /query contract (501)."""
 from __future__ import annotations
 
-import logging
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import get_settings
 from app.db import Database, PostgresDatabase
-from app.models import ErrorResponse, HealthResponse, QueryRequest, QueryResponse
-
-log = logging.getLogger("brain")
+from app.models import ErrorResponse, HealthResponse
+from app.escalation.service import EscalationService
+from app.routes import escalations as escalation_routes
+from app.routes import query as query_routes
 
 
 def _default_database() -> Database:
@@ -21,7 +23,11 @@ def _default_database() -> Database:
     return PostgresDatabase(s.database_url, s.migrations_dir, s.embedding_dim)
 
 
-def create_app(db: Database | None = None, auto_migrate: bool | None = None) -> FastAPI:
+def create_app(db: Database | None = None, auto_migrate: bool | None = None, *,
+               api_key: str | None = None, query_service: object | None = None,
+               escalation_service: EscalationService | None = None) -> FastAPI:
+    settings = get_settings()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database = db if db is not None else _default_database()
@@ -30,6 +36,9 @@ def create_app(db: Database | None = None, auto_migrate: bool | None = None) -> 
         if migrate:
             await database.migrate()
         app.state.db = database
+        app.state.api_key = settings.brain_api_key if api_key is None else api_key
+        app.state.query_service = query_service
+        app.state.escalation_service = escalation_service
         yield
         await database.close()
 
@@ -42,7 +51,9 @@ def create_app(db: Database | None = None, auto_migrate: bool | None = None) -> 
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
-        request.state.request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        candidate = request.headers.get("x-request-id", "")
+        valid_candidate = candidate and len(candidate) <= 128 and candidate.isprintable()
+        request.state.request_id = candidate if valid_candidate else uuid.uuid4().hex
         response = await call_next(request)
         response.headers["x-request-id"] = request.state.request_id
         return response
@@ -54,18 +65,24 @@ def create_app(db: Database | None = None, auto_migrate: bool | None = None) -> 
                               database="ok" if db_ok else "unavailable")
         return JSONResponse(body.model_dump(), status_code=200 if db_ok else 503)
 
-    @app.post(
-        "/query",
-        response_model=QueryResponse,
-        responses={501: {"model": ErrorResponse}},
-    )
-    async def query(body: QueryRequest, request: Request) -> JSONResponse:
-        err = ErrorResponse(
-            error="not_implemented",
-            detail="/query is implemented in Part 4.",
-            request_id=request.state.request_id,
-        )
-        return JSONResponse(err.model_dump(), status_code=501)
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        body = ErrorResponse(error="invalid_request", detail="Request validation failed.",
+                             request_id=request.state.request_id)
+        return JSONResponse(body.model_dump(), status_code=422)
+
+    app.include_router(query_routes.router)
+    app.include_router(escalation_routes.router)
+
+    ui_dir = Path(__file__).resolve().parents[1] / "ui"
+
+    @app.get("/", include_in_schema=False)
+    async def chat_page() -> FileResponse:
+        return FileResponse(ui_dir / "index.html")
+
+    @app.get("/expert", include_in_schema=False)
+    async def expert_page() -> FileResponse:
+        return FileResponse(ui_dir / "expert.html")
 
     return app
 

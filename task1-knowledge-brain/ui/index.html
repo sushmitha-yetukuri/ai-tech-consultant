@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Knowledge Brain</title>
+  <style>
+    body{font:16px system-ui,sans-serif;max-width:780px;margin:3rem auto;padding:0 1rem;color:#17202a;background:#f5f7fa}
+    main{background:white;padding:1.5rem;border-radius:12px;box-shadow:0 2px 14px #16263a18}
+    label{display:block;margin:.8rem 0 .25rem}input,textarea,button{font:inherit;padding:.65rem;border:1px solid #bbc5d1;border-radius:6px;width:100%;box-sizing:border-box}
+    textarea{min-height:100px}button{margin-top:1rem;background:#1455a0;color:white;border:0;cursor:pointer}
+    .source{border-left:3px solid #7ba6d8;padding:.5rem 1rem;margin:.8rem 0;background:#f7f9fc}
+    .source img{display:block;max-width:100%;max-height:260px;margin-top:.5rem}#answer{white-space:pre-wrap}
+    .state{padding:.8rem;background:#fff4da;border-radius:6px}small{color:#536273}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Knowledge Brain</h1>
+  <p>Ask a product question. Answers use indexed help articles and show their sources.</p>
+  <label for="key">Brain API key</label><input id="key" type="password" autocomplete="off">
+  <label for="question">Question</label><textarea id="question" maxlength="2000" placeholder="How do I change a profile setting?"></textarea>
+  <button id="ask">Ask</button><p id="state" role="status"></p>
+  <section id="result" hidden><h2>Answer</h2><p id="answer"></p><h3>Sources</h3><div id="sources"></div></section>
+  <p><a href="/expert">Expert review queue</a></p>
+</main>
+<script>
+const key=document.querySelector('#key'), question=document.querySelector('#question'), state=document.querySelector('#state');
+key.value=sessionStorage.getItem('brain-api-key')||'';
+document.querySelector('#ask').addEventListener('click',async()=>{
+  const q=question.value.trim(); if(!q){state.textContent='Enter a question first.';return;}
+  sessionStorage.setItem('brain-api-key',key.value); state.textContent='Searching…';
+  try{
+    const r=await fetch('/query',{method:'POST',headers:{'content-type':'application/json','x-api-key':key.value},body:JSON.stringify({question:q})});
+    const data=await r.json(); if(!r.ok) throw new Error(data.detail||data.error||`Request failed (${r.status})`);
+    document.querySelector('#result').hidden=false; document.querySelector('#answer').textContent=data.answer;
+    const sources=document.querySelector('#sources'); sources.replaceChildren();
+    for(const item of data.sources){
+      const box=document.createElement('article'); box.className='source';
+      const parsedUrl=(()=>{try{return new URL(item.url,location.origin)}catch{return null}})();
+      const link=document.createElement(parsedUrl&&['http:','https:'].includes(parsedUrl.protocol)?'a':'span'); link.textContent=item.title;
+      if(link instanceof HTMLAnchorElement){link.href=parsedUrl.href;link.target='_blank';link.rel='noopener noreferrer';} box.append(link);
+      const snippet=document.createElement('p'); snippet.textContent=item.snippet; box.append(snippet);
+      const parsedImage=(()=>{try{return item.image_url?new URL(item.image_url):null}catch{return null}})();
+      if(parsedImage&&['http:','https:'].includes(parsedImage.protocol)){const img=document.createElement('img');img.src=parsedImage.href;img.alt=`Screenshot from ${item.title}`;box.append(img);}
+      sources.append(box);
+    }
+    state.className=data.status==='insufficient_evidence'?'state':'';
+    state.textContent=data.status==='insufficient_evidence'?`I don't know from the available sources. Sent to an expert${data.escalation_id?` (case ${data.escalation_id})`:''}.`:'';
+  }catch(e){state.className='state';state.textContent=`Could not get an answer: ${e.message}`;}
+});
+</script>
+</body>
+</html>
