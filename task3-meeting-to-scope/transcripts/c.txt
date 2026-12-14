@@ -1,0 +1,9 @@
+# Follow-up to website search and mobile experience
+00:00:05 Maya: We should add saved searches for signed-in customers.
+00:00:20 Leon: Is that definitely launch scope?
+00:00:27 Maya: Yes, add it. One saved search per customer is enough for now.
+00:00:45 Priya: We had a featured product carousel in the sketch.
+00:00:52 Maya: Remove that carousel entirely. It is distracting and not needed.
+00:01:10 Sam: The launch target we wrote down was May 30.
+00:01:18 Maya: Change it to June 20, 2027. Still a target, contingent on the catalog export.
+00:01:39 Leon: Got it: saved searches added, carousel removed, target date moved.

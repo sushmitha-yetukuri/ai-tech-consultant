@@ -1,0 +1,13 @@
+# Website search and mobile experience
+00:00:04 Maya: Catalog search should find product titles, SKU, and short descriptions.
+00:00:18 Leon: Exact SKU match should rank first.
+00:00:33 Maya: Can customers filter by size and color?
+00:00:44 Priya: Size and color are must-have. Brand can wait.
+00:00:59 Sam: Multiple colors at once, or one?
+00:01:08 Maya: Multiple colors, yes. I'm not sure about sizes; ask merchandising.
+# Mobile and launch
+00:01:31 Priya: On phones, filters open in a drawer with Apply and Clear. Search remains visible while scrolling.
+00:01:49 Sam: Sticky search can cover the first card on small screens unless the header height is tested.
+00:02:07 Maya: Do not let it overlap. Filters need keyboard navigation and screen-reader labels.
+00:02:31 Leon: Launch target is May 30, 2027, depending on catalog export readiness.
+00:02:48 Maya: I can deliver export by May 10. The launch date is a target, not a promise.

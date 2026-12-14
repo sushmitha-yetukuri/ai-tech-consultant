@@ -1,0 +1,8 @@
+# E-commerce checkout and payments
+00:00:03 Noah: Checkout has too many drop-offs. Guest checkout; account creation stays optional.
+00:00:16 Asha: Validate addresses without rejecting valid international formats.
+00:00:39 Noah: We take cards now. We'd like Apple Pay and Google Pay.
+00:00:58 Raj: Wallet support depends on the processor, device and merchant setup. Confirm regions.
+00:01:21 Asha: Show shipping, tax and a clear order summary before Place Order.
+00:01:40 Noah: Send an order confirmation email. SMS is not required for launch.
+00:02:02 Raj: Refunds and saved cards are outside today's brief unless scoped separately.
