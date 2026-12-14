@@ -203,15 +203,17 @@ export class InteractionStore {
     } catch (error) { this.db.exec("ROLLBACK"); throw error; }
   }
 
-  recordDraftFailure(emailId: string, reason: string): void {
+  recordDraftFailure(emailId: string, reason: string, category?: EmailCategory): void {
     const now = new Date().toISOString();
-    const before = this.autonomyStates();
+    const before = category ? { [category]: this.getAutonomyState(category) } : this.autonomyStates();
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      this.db.prepare("UPDATE autonomy_state SET consecutive_unchanged=0, enabled=0").run();
+      if (category) this.db.prepare("UPDATE autonomy_state SET consecutive_unchanged=0, enabled=0 WHERE category=?").run(category);
+      else this.db.prepare("UPDATE autonomy_state SET consecutive_unchanged=0, enabled=0").run();
       this.db.prepare(`INSERT INTO system_audit(action,before_value,after_value,actor,created_at)
         VALUES('failed_draft_check',?,?, 'system', ?)`)
-        .run(JSON.stringify(before), JSON.stringify({ emailId, reason: reason.slice(0, 500), reset: true }), now);
+        .run(JSON.stringify(before), JSON.stringify({ emailId, category: category ?? null,
+          reason: reason.slice(0, 500), reset: true }), now);
       this.db.exec("COMMIT");
     } catch (error) { this.db.exec("ROLLBACK"); throw error; }
   }

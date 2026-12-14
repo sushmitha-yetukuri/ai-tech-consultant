@@ -19,13 +19,17 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     email = await loadEmail(id);
     const modelFast = process.env.MODEL_FAST;
     const modelStrong = process.env.MODEL_STRONG;
-    if (!modelFast || !modelStrong) return jsonResponse({ error: "MODEL_FAST and MODEL_STRONG must be configured" }, { status: 503 });
+    if (!modelFast || !modelStrong) {
+      store.recordDraftFailure(email.id, "MODEL_FAST and MODEL_STRONG must be configured");
+      return jsonResponse({ error: "MODEL_FAST and MODEL_STRONG must be configured" }, { status: 503 });
+    }
     const promptVersion = store.promptVersion();
     const brain = new BrainHttpClient();
     const pipeline = new DraftPipeline(brain, new VersionedClaudeClassifier(modelFast),
       new VersionedClaudeDrafter(modelStrong, promptVersion === "v2" ? "v2" : "v1"));
     const result = await pipeline.run(email);
     if (result.status === "brain_unavailable") {
+      store.recordDraftFailure(email.id, `Brain unavailable before classification: ${result.message}`);
       return jsonResponse({ status: result.status, message: result.message, reply: null }, { status: 503 });
     }
     const interaction = store.create({ email, classification: result.classification, draft: result.draft,

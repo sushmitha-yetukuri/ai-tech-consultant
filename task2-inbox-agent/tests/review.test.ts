@@ -85,6 +85,26 @@ describe("SQLite feedback and autonomy", () => {
     } finally { store.close(); }
   });
 
+  it("a failed draft check resets only its category autonomy counter", async () => {
+    const store = newStore();
+    try {
+      const base = (await loadEmails())[0]!;
+      for (const category of ["how_to", "troubleshooting"] as const) {
+        for (let index = 1; index <= 20; index += 1) {
+          const input = reviewRecord(base, `${category}-${index}`, category);
+          const interaction = store.create({ ...input, promptVersion: "v1", modelVersion: "mock" });
+          store.applyAction({ interactionId: interaction.id, requestId: `approve-${category}-${index}`,
+            action: "approve", reviewer: "Reviewer A" });
+        }
+      }
+      expect(store.getAutonomyState("how_to").enabled).toBe(true);
+      expect(store.getAutonomyState("troubleshooting").enabled).toBe(true);
+      store.recordDraftFailure("failed-draft", "Model output failed validation", "how_to");
+      expect(store.getAutonomyState("how_to")).toMatchObject({ consecutiveUnchanged: 0, enabled: false });
+      expect(store.getAutonomyState("troubleshooting")).toMatchObject({ consecutiveUnchanged: 20, enabled: true });
+    } finally { store.close(); }
+  });
+
   it("records corrections and uses normalized token Dice similarity", async () => {
     const store = newStore();
     try {
