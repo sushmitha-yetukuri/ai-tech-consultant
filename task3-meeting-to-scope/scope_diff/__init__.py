@@ -1,0 +1,1 @@
+"""Scope revision comparison helpers."""
