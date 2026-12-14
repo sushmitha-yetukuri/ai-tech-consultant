@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Classifier } from "../email/classifier.js";
 import type { EmailRecord } from "../email/schema.js";
 import type { BrainResponse, KnowledgeClient } from "../knowledge-client/client.js";
@@ -9,15 +10,15 @@ export class DraftPipeline {
   constructor(private readonly brain: KnowledgeClient, private readonly classifier: Classifier,
     private readonly drafter: Drafter) {}
 
-  async run(email: EmailRecord): Promise<DraftResult> {
-    const knowledge = await this.brain.query(`${email.subject}\n\n${email.body}`);
+  async run(email: EmailRecord, requestId: string = randomUUID()): Promise<DraftResult> {
+    const knowledge = await this.brain.query(`${email.subject}\n\n${email.body}`, requestId);
     if (!knowledge.ok) {
-      return draftResultSchema.parse({ status: "brain_unavailable", message: knowledge.message });
+      return draftResultSchema.parse({ status: "brain_unavailable", request_id: requestId, message: knowledge.message });
     }
     const classification = await this.classifier.classify(email);
     const generated = await this.drafter.draft(email, classification, knowledge.data);
     const draft = enforceSafety(generated, email, classification, knowledge.data);
-    return draftResultSchema.parse({ status: "ready", classification, draft });
+    return draftResultSchema.parse({ status: "ready", request_id: knowledge.data.request_id, classification, draft });
   }
 }
 

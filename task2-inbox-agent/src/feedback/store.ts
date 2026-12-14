@@ -15,6 +15,7 @@ export interface InteractionInput {
   draft: Draft;
   promptVersion: string;
   modelVersion: string;
+  requestId?: string | undefined;
 }
 
 export interface Interaction {
@@ -26,6 +27,7 @@ export interface Interaction {
   finalSentReply: string | null;
   promptVersion: string;
   modelVersion: string;
+  requestId: string | null;
   outcome: Outcome;
   createdAt: string;
   updatedAt: string;
@@ -61,6 +63,7 @@ interface RawInteraction {
   id: string; email_json: string; classification_json: string; draft_json: string;
   human_edited_reply: string | null; final_sent_reply: string | null; correction_reason: string | null;
   prompt_version: string; model_version: string; outcome: Outcome;
+  request_id: string | null;
   created_at: string; updated_at: string;
 }
 
@@ -90,10 +93,10 @@ export class InteractionStore {
     if (existing) return existing;
     const now = new Date().toISOString();
     this.db.prepare(`INSERT INTO interactions
-      (id,email_json,classification_json,draft_json,prompt_version,model_version,outcome,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,'pending',?,?)`).run(input.email.id, JSON.stringify(input.email),
+      (id,email_json,classification_json,draft_json,prompt_version,model_version,request_id,outcome,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,'pending',?,?)`).run(input.email.id, JSON.stringify(input.email),
       JSON.stringify(input.classification), JSON.stringify(input.draft), input.promptVersion,
-      input.modelVersion, now, now);
+      input.modelVersion, input.requestId ?? null, now, now);
     return this.get(input.email.id)!;
   }
 
@@ -326,7 +329,7 @@ export class InteractionStore {
     this.db.exec(`CREATE TABLE IF NOT EXISTS interactions (
       id TEXT PRIMARY KEY, email_json TEXT NOT NULL, classification_json TEXT NOT NULL, draft_json TEXT NOT NULL,
       human_edited_reply TEXT, final_sent_reply TEXT, correction_reason TEXT, prompt_version TEXT NOT NULL, model_version TEXT NOT NULL,
-      outcome TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      outcome TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, request_id TEXT);
       CREATE TABLE IF NOT EXISTS audit_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT, interaction_id TEXT NOT NULL REFERENCES interactions(id),
         request_id TEXT NOT NULL UNIQUE, action TEXT NOT NULL, before_json TEXT, after_json TEXT,
@@ -339,6 +342,8 @@ export class InteractionStore {
       CREATE TABLE IF NOT EXISTS system_audit (
         id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, before_value TEXT, after_value TEXT,
         actor TEXT NOT NULL, created_at TEXT NOT NULL);`);
+    const columns = this.db.prepare("PRAGMA table_info(interactions)").all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === "request_id")) this.db.exec("ALTER TABLE interactions ADD COLUMN request_id TEXT");
   }
 }
 
@@ -347,7 +352,7 @@ function fromRow(row: RawInteraction): Interaction {
     classification: storedClassificationSchema.parse(JSON.parse(row.classification_json)),
     draft: draftSchema.parse(JSON.parse(row.draft_json)), humanEditedReply: row.human_edited_reply,
     finalSentReply: row.final_sent_reply, promptVersion: row.prompt_version, modelVersion: row.model_version,
-    outcome: row.outcome, createdAt: row.created_at, updatedAt: row.updated_at };
+    requestId: row.request_id, outcome: row.outcome, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
 function parseJson(value: string | null): unknown { return value ? JSON.parse(value) as unknown : null; }
@@ -355,7 +360,8 @@ function serializeForAudit(interaction: Interaction): unknown {
   return { id: interaction.id, emailId: interaction.email.id, category: interaction.classification.category,
     draft: interaction.draft, humanEditedReply: interaction.humanEditedReply,
     finalSentReply: interaction.finalSentReply, outcome: interaction.outcome,
-    promptVersion: interaction.promptVersion, modelVersion: interaction.modelVersion };
+    promptVersion: interaction.promptVersion, modelVersion: interaction.modelVersion,
+    requestId: interaction.requestId };
 }
 
 export function normalizedSimilarity(left: string, right: string): number {

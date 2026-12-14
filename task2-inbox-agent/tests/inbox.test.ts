@@ -8,6 +8,10 @@ import type { Drafter } from "../src/drafting/drafter.js";
 import { DraftPipeline } from "../src/drafting/pipeline.js";
 import { draftResultSchema, type Draft } from "../src/drafting/schemas.js";
 import { callClaudeJson } from "../src/drafting/claude.js";
+import { POST as postDraft } from "../src/app/api/draft/[id]/route.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const brainAnswer: BrainResponse = {
   answer: "Open Settings, then choose Members.", status: "answered", sources: [{
@@ -50,15 +54,76 @@ describe("Part 6 inbox core", () => {
     expect(result).toEqual({ ok: true, data: brainAnswer });
   });
 
+  it("sends and retains the supplied request ID on the Brain HTTP call", async () => {
+    let sentRequestId: string | null = null;
+    const client = new BrainHttpClient({ fetcher: async (_input, init) => {
+      sentRequestId = new Headers(init?.headers).get("x-request-id");
+      return new Response(JSON.stringify(brainAnswer), { status: 200 });
+    } });
+    const result = await client.query("How do I add a member?", "trace-inbox-42");
+    expect(sentRequestId).toBe("trace-inbox-42");
+    expect(result).toMatchObject({ ok: true, data: { request_id: brainAnswer.request_id } });
+  });
+
+  it("keeps the request ID through the draft API response and SQLite interaction", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "inbox-trace-test-"));
+    vi.stubEnv("INBOX_DB_PATH", join(dir, "trace.sqlite"));
+    vi.stubEnv("MODEL_FAST", "configured-fast-model");
+    vi.stubEnv("MODEL_STRONG", "configured-strong-model");
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    vi.stubEnv("CLAUDE_INPUT_COST_PER_MILLION", "1");
+    vi.stubEnv("CLAUDE_OUTPUT_COST_PER_MILLION", "2");
+    const requestIds: string[] = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      if (String(input).endsWith("/query")) {
+        const id = new Headers(init?.headers).get("x-request-id") ?? "missing";
+        requestIds.push(id);
+        return new Response(JSON.stringify({ ...brainAnswer, request_id: id }), { status: 200 });
+      }
+      const body = JSON.parse(String(init?.body)) as { system?: string };
+      const data = body.system?.startsWith("You classify")
+        ? { category: "how_to", urgency: "normal", risk: "low", rationale: "A procedural support question." }
+        : { category: "how_to", summary: "Settings help", reply: "Open Settings, then choose Members.",
+            sources: brainAnswer.sources, risk: "low", requires_human: false };
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(data) }],
+        usage: { input_tokens: 12, output_tokens: 8 } }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await postDraft(new Request("http://localhost/api/draft/email-001", {
+        method: "POST", headers: { "x-request-id": "inbox-trace-19" },
+      }), { params: Promise.resolve({ id: "email-001" }) });
+      const body = await response.json() as { request_id: string; interaction: { requestId: string } };
+      expect(requestIds).toEqual(["inbox-trace-19"]);
+      expect(response.headers.get("x-request-id")).toBe("inbox-trace-19");
+      expect(body.request_id).toBe("inbox-trace-19");
+      expect(body.interaction.requestId).toBe("inbox-trace-19");
+    } finally {
+      vi.unstubAllGlobals(); vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("returns an explicit failure and never drafts when Brain is unavailable", async () => {
     const brain: KnowledgeClient = { query: async () => ({ ok: false, kind: "unavailable", message: "connection refused" }) };
     const classifier = { classify: vi.fn() } as unknown as Classifier;
     const drafter = { draft: vi.fn() } as unknown as Drafter;
     const pipeline = new DraftPipeline(brain, classifier, drafter);
     const result = await pipeline.run((await loadEmails())[0]!);
-    expect(result).toEqual({ status: "brain_unavailable", message: "connection refused" });
+    expect(result).toMatchObject({ status: "brain_unavailable", request_id: expect.any(String), message: "connection refused" });
     expect(classifier.classify).not.toHaveBeenCalled();
     expect(drafter.draft).not.toHaveBeenCalled();
+  });
+
+  it("retains the Brain request ID in the validated ready pipeline output", async () => {
+    let forwarded: string | undefined;
+    const brain: KnowledgeClient = { query: async (_question, requestId) => {
+      forwarded = requestId;
+      return { ok: true, data: brainAnswer };
+    } };
+    const email = (await loadEmails())[0]!;
+    const result = await new DraftPipeline(brain, new MockClassifier(), new MockDrafter()).run(email, "inbox-trace-18");
+    expect(forwarded).toBe("inbox-trace-18");
+    expect(result).toMatchObject({ status: "ready", request_id: brainAnswer.request_id });
   });
 
   it("runs every fixture through mocked Brain and validates drafts; money requests always need review", async () => {

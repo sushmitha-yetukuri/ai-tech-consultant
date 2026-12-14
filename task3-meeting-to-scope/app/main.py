@@ -24,6 +24,15 @@ def create_app(store: ProjectStore | None = None) -> FastAPI:
     default_db = Path(tempfile.gettempdir()) / "task3-meeting-to-scope.sqlite3"
     app.state.store = store or ProjectStore(Path(os.getenv("SCOPE_DB_PATH", str(default_db))))
 
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next: Any) -> Any:
+        candidate = request.headers.get("x-request-id", "")
+        request_id = candidate if candidate and len(candidate) <= 128 and candidate.isprintable() else uuid4().hex
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["x-request-id"] = request_id
+        return response
+
     @app.get("/", response_class=HTMLResponse)
     async def review_page() -> str:
         return _PAGE
@@ -49,7 +58,8 @@ def create_app(store: ProjectStore | None = None) -> FastAPI:
             if not model_fast or not model_strong:
                 raise HTTPException(503, "MODEL_FAST and MODEL_STRONG are required")
             result = await ScopePipeline(ClaudeStructuredLLM(), HttpBrainClient(), model_fast=model_fast,
-                model_strong=model_strong, hourly_rate=hourly_rate, currency=currency.upper()).run(temp_path)
+                model_strong=model_strong, hourly_rate=hourly_rate, currency=currency.upper()).run(
+                    temp_path, request_id=request.state.request_id)
         except HTTPException:
             raise
         except Exception as exc:

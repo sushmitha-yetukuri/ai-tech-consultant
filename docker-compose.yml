@@ -1,6 +1,5 @@
-# One command: `docker compose up --build`
-# Part 1 ships the Brain for real; inbox and scope are placeholders that answer /health
-# until their parts replace them (Part 10 rewires this file).
+name: ai-tech-consultant
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -20,55 +19,79 @@ services:
 
   brain:
     build: ./task1-knowledge-brain
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-brain}:${POSTGRES_PASSWORD:-brain}@db:5432/${POSTGRES_DB:-brain}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-brain}:${POSTGRES_PASSWORD:-brain}@db:5432/${POSTGRES_DB:-brain}
-      MODEL_FAST: ${MODEL_FAST:-claude-haiku-5-5}
-      MODEL_STRONG: ${MODEL_STRONG:-claude-sonnet-5-5}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      BRAIN_API_KEY: ${BRAIN_API_KEY:-change-me}
-      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
-      EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
-      EMBEDDING_API_URL: ${EMBEDDING_API_URL:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
-      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
-      CLAUDE_INPUT_COST_PER_MILLION: ${CLAUDE_INPUT_COST_PER_MILLION:-}
-      CLAUDE_OUTPUT_COST_PER_MILLION: ${CLAUDE_OUTPUT_COST_PER_MILLION:-}
-      SITEMAP_URL: ${SITEMAP_URL:-https://support.brilliantdirectories.com/support/sitemap.xml}
-      CRAWL_CONCURRENCY: ${CRAWL_CONCURRENCY:-2}
-      CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-1.0}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
 
-  # PLACEHOLDER (Task 2, TypeScript, port 3000): replaced in Parts 6-7 / 10.
   inbox:
-    image: node:22-alpine
-    command:
-      - node
-      - -e
-      - "require('http').createServer((q,r)=>{r.setHeader('content-type','application/json');r.end(JSON.stringify({status:'placeholder',service:'inbox-agent'}))}).listen(3000)"
+    build: ./task2-inbox-agent
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       BRAIN_URL: http://brain:8000
+      BRAIN_API_KEY: ${BRAIN_API_KEY:-change-me}
+      INBOX_DB_PATH: /var/lib/inbox/inbox.sqlite
+      PORT: 3000
     depends_on:
-      - brain
+      brain:
+        condition: service_healthy
     ports:
       - "3000:3000"
+    volumes:
+      - inboxdata:/var/lib/inbox
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/emails').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
 
-  # PLACEHOLDER (Task 3, Python, port 8100): replaced in Parts 8-9 / 10.
   scope:
-    image: python:3.12-slim
-    command:
-      - python
-      - -c
-      - "import http.server as h,json\nclass H(h.BaseHTTPRequestHandler):\n    def do_GET(s):\n        s.send_response(200);s.send_header('content-type','application/json');s.end_headers();s.wfile.write(json.dumps({'status':'placeholder','service':'meeting-to-scope'}).encode())\nh.HTTPServer(('0.0.0.0',8100),H).serve_forever()"
+    build: ./task3-meeting-to-scope
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       BRAIN_URL: http://brain:8000
+      BRAIN_API_KEY: ${BRAIN_API_KEY:-change-me}
+      SCOPE_DB_PATH: /data/projects.sqlite3
+      PORT: 8100
     depends_on:
-      - brain
+      brain:
+        condition: service_healthy
     ports:
       - "8100:8100"
+    volumes:
+      - scopedata:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
 
 volumes:
   pgdata:
+  inboxdata:
+  scopedata:

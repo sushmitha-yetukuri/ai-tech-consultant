@@ -8,7 +8,7 @@ interface PublicInteraction {
   draft: { category: string; summary: string; reply: string; sources: Array<{ title: string; url: string; snippet: string }>;
     risk: string; requires_human: boolean; followup_date?: string };
   humanEditedReply: string | null; finalSentReply: string | null; promptVersion: string; modelVersion: string;
-  outcome: string; createdAt: string; updatedAt: string;
+  outcome: string; requestId: string | null; createdAt: string; updatedAt: string;
 }
 interface FeedbackEvent { id: number; action: string; correctionReason: string | null; createdAt: string; after: { draftFinalSimilarity?: number } | null }
 interface Detail { interaction: PublicInteraction; history: FeedbackEvent[]; autonomy: { category: string; consecutiveUnchanged: number; enabled: boolean; editRate: number; windowCount: number } }
@@ -146,6 +146,7 @@ export default function Home() {
             <div className="classification"><span>Category: <b>{detail.interaction.classification.category}</b></span>
               <span>Urgency: <b>{detail.interaction.classification.urgency}</b></span>
               <span>Risk: <b>{detail.interaction.classification.risk}</b></span>
+              <span>Request ID: <b>{detail.interaction.requestId ?? "unavailable"}</b></span>
               <span>Outcome: <b>{detail.interaction.outcome}</b></span></div>
             <p className="summary">{detail.interaction.draft.summary}</p>
             <h3>Evidence</h3>

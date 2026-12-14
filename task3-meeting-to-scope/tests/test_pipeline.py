@@ -10,8 +10,10 @@ from app.core.schemas import BrainQueryResponse, BrainSource
 from decimal import Decimal
 
 class FakeBrain:
-    async def query(self, question: str) -> BrainQueryResponse:
-        return BrainQueryResponse(answer="No catalog documentation available", status="insufficient_evidence", sources=[], confidence=None, needs_human=True, escalation_id="esc-1", request_id="r-1")
+    def __init__(self) -> None: self.request_ids: list[str | None] = []
+    async def query(self, question: str, request_id: str | None = None) -> BrainQueryResponse:
+        self.request_ids.append(request_id)
+        return BrainQueryResponse(answer="No catalog documentation available", status="insufficient_evidence", sources=[], confidence=None, needs_human=True, escalation_id="esc-1", request_id=request_id or "r-1")
 
 class FakeLLM:
     async def generate(self, *, prompt_name, payload, output_model, model, validate=None):
@@ -35,9 +37,12 @@ class FakeLLM:
 
 def test_pipeline_meeting_a_produces_scope_estimates_and_proposal(tmp_path: Path) -> None:
     source = Path("transcripts/a.txt")
-    pipeline = ScopePipeline(FakeLLM(), FakeBrain(), model_fast="fake-fast", model_strong="fake-strong", hourly_rate=Decimal("100"), currency="USD")
-    result = asyncio.run(pipeline.run(source))
-    repeated = asyncio.run(pipeline.run(source))
+    brain = FakeBrain()
+    pipeline = ScopePipeline(FakeLLM(), brain, model_fast="fake-fast", model_strong="fake-strong", hourly_rate=Decimal("100"), currency="USD")
+    result = asyncio.run(pipeline.run(source, request_id="scope-trace-14"))
+    repeated = asyncio.run(pipeline.run(source, request_id="scope-trace-15"))
+    assert result.request_id == "scope-trace-14"
+    assert brain.request_ids and set(brain.request_ids) == {"scope-trace-14", "scope-trace-15"}
     assert result.project.requirements[0].id.startswith("REQ-")
     assert repeated.project.requirements[0].id == result.project.requirements[0].id
     assert result.scope.tasks[0].task_id == "TASK-001"

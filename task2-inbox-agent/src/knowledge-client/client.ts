@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 
 const brainResponseSchema = z.object({
   answer: z.string(),
@@ -19,7 +20,7 @@ export type KnowledgeResult =
   | { ok: false; kind: "unavailable"; message: string };
 
 export interface KnowledgeClient {
-  query(question: string): Promise<KnowledgeResult>;
+  query(question: string, requestId?: string): Promise<KnowledgeResult>;
 }
 
 export interface BrainClientOptions {
@@ -45,13 +46,14 @@ export class BrainHttpClient implements KnowledgeClient {
     if (this.timeoutMs <= 0) throw new Error("timeoutMs must be positive");
   }
 
-  async query(question: string): Promise<KnowledgeResult> {
+  async query(question: string, requestId: string = randomUUID()): Promise<KnowledgeResult> {
+    const correlationId = /^[\x20-\x7e]{1,128}$/.test(requestId) ? requestId : randomUUID();
     let lastMessage = "Brain request failed";
     for (let attempt = 0; attempt <= this.retries; attempt += 1) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
       try {
-        const headers: Record<string, string> = { "content-type": "application/json" };
+        const headers: Record<string, string> = { "content-type": "application/json", "x-request-id": correlationId };
         const apiKey = this.options.apiKey ?? process.env.BRAIN_API_KEY;
         if (apiKey) headers["x-api-key"] = apiKey;
         const response = await this.fetcher(`${this.baseUrl}/query`, {

@@ -56,7 +56,7 @@ def test_reestimate_preserves_prior_estimate_for_unchanged_task() -> None:
     def output(project: ProjectScope, estimates: list[TaskEstimate]) -> PipelineOutput:
         scope = ScopePlan(summary="Plan", tasks=tasks, assumptions=[], out_of_scope=[], open_questions=[])
         summary = EstimateSummary(currency="USD", hourly_rate=Decimal("100"), hours_low=Decimal("0"), hours_likely=Decimal("0"), hours_high=Decimal("0"), cost_low=Decimal("0"), cost_likely=Decimal("0"), cost_high=Decimal("0"))
-        return PipelineOutput(project=project, feasibility=FeasibilityOutput(decisions=[]), scope=scope,
+        return PipelineOutput(request_id="test-trace", project=project, feasibility=FeasibilityOutput(decisions=[]), scope=scope,
             estimates=EstimationPlan(tasks=estimates, shared_assumptions=[], summary=summary),
             proposal=Proposal(title="Search", executive_summary="Draft", value_statement="Value", delivery_approach=["Build"], client_responsibilities=[], next_steps=["Review"], estimate=summary, assumptions=[], exclusions=[]))
     baseline = output(baseline_project, [TaskEstimate(task_id="TASK-001", hours_low=1, hours_likely=2, hours_high=3, assumptions=["Old"]), TaskEstimate(task_id="TASK-002", hours_low=4, hours_likely=5, hours_high=6, assumptions=["Old"])])
@@ -71,8 +71,9 @@ def test_send_route_blocks_a_draft_and_ui_is_served(tmp_path: Path) -> None:
     store = ProjectStore(tmp_path / "projects.sqlite3")
     draft = store.create_draft("website", {"draft": True})
     client = TestClient(create_app(store))
-    page = client.get("/")
+    page = client.get("/", headers={"x-request-id":"scope-ui-trace-16"})
     assert page.status_code == 200
+    assert page.headers["x-request-id"] == "scope-ui-trace-16"
     assert "Version history" in page.text and "Approve displayed draft" in page.text
     blocked = client.post(f"/projects/website/versions/{draft['id']}/send")
     assert blocked.status_code == 409

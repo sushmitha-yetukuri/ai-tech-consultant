@@ -131,6 +131,7 @@ class FeasibilityInput(StrictModel):
 
 class FeasibilityDecision(StrictModel):
     requirement_id: str
+    brain_request_id: str | None = None
     classification: FeasibilityKind
     explanation: str
     limitations: list[str] = Field(default_factory=list)
@@ -250,6 +251,7 @@ class Proposal(StrictModel):
 
 
 class PipelineOutput(StrictModel):
+    request_id: str | None = None
     project: ProjectScope
     feasibility: FeasibilityOutput
     scope: ScopePlan

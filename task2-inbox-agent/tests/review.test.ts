@@ -110,7 +110,8 @@ describe("SQLite feedback and autonomy", () => {
     try {
       const base = (await loadEmails())[0]!;
       const input = reviewRecord(base, "similarity");
-      const interaction = store.create({ ...input, promptVersion: "v1", modelVersion: "mock" });
+      const interaction = store.create({ ...input, promptVersion: "v1", modelVersion: "mock", requestId: "brain-trace-17" });
+      expect(store.get(interaction.id)?.requestId).toBe("brain-trace-17");
       store.applyAction({ interactionId: interaction.id, requestId: "edit-similarity",
         action: "edit_send", reviewer: "Reviewer B", finalReply: "Open the dashboard, and choose Settings!",
         correctionReason: "Normalize punctuation only." });

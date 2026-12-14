@@ -31,7 +31,7 @@ describe("learning and fixed evaluation definitions", () => {
     const brain: BrainResponse = { answer: "Open settings.", status: "answered", sources: [
       { title: "Settings guide", url: "https://docs.example.test/settings", snippet: "Open settings first.", relevance: 0.9 },
     ], confidence: null, needs_human: false, escalation_id: null, request_id: "req-1" };
-    const result: DraftResult = { status: "ready", classification: { category: email.expected_category,
+    const result: DraftResult = { status: "ready", request_id: "req-1", classification: { category: email.expected_category,
       urgency: "normal", risk: "low", rationale: "test" }, draft: { category: email.expected_category,
       summary: "Settings", reply: "Open settings first.", sources: [{ title: brain.sources[0]!.title,
         url: brain.sources[0]!.url, snippet: brain.sources[0]!.snippet }], risk: "low", requires_human: false } };

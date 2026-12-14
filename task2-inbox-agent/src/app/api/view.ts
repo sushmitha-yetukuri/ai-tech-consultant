@@ -16,6 +16,7 @@ export function interactionForClient(item: Interaction) {
     finalSentReply: item.finalSentReply,
     promptVersion: item.promptVersion,
     modelVersion: item.modelVersion,
+    requestId: item.requestId,
     outcome: item.outcome,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,

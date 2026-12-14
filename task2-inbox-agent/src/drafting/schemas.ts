@@ -13,12 +13,12 @@ export const draftSchema = z.object({
 export type Draft = z.infer<typeof draftSchema>;
 
 export const draftResultSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("ready"), classification: z.object({
+  z.object({ status: z.literal("ready"), request_id: z.string().min(1), classification: z.object({
     category: emailCategorySchema,
     urgency: z.enum(["low", "normal", "high", "urgent"]),
     risk: riskSchema,
     rationale: z.string(),
   }), draft: draftSchema }),
-  z.object({ status: z.literal("brain_unavailable"), message: z.string() }),
+  z.object({ status: z.literal("brain_unavailable"), request_id: z.string().min(1), message: z.string() }),
 ]);
 export type DraftResult = z.infer<typeof draftResultSchema>;
