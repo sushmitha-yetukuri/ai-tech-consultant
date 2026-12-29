@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AliasChoices
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
@@ -14,13 +15,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Models: must be provided by the environment.
-    model_fast: str = Field(alias="MODEL_FAST")
-    model_strong: str = Field(alias="MODEL_STRONG")
+    model_fast: str = Field(default="", alias="MODEL_FAST")
+    model_strong: str = Field(default="", alias="MODEL_STRONG")
     anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
 
     database_url: str = Field(alias="DATABASE_URL")
     auto_migrate: bool = Field(default=True, alias="AUTO_MIGRATE")
-    embedding_dim: int = Field(default=1024, alias="EMBEDDING_DIM", ge=8, le=4096)
+    embedding_dim: int = Field(default=1024, validation_alias=AliasChoices("EMBEDDING_DIMENSIONS", "EMBEDDING_DIM"), ge=8, le=2000)
 
     brain_api_key: str | None = Field(default=None, alias="BRAIN_API_KEY")
 

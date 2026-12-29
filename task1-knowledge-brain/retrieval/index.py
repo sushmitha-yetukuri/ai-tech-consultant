@@ -99,7 +99,7 @@ class ArticleIndexer:
             return []
         vector: str | None = None
         if mode in ("vector", "hybrid"):
-            vector = _vector_literal(await self.embeddings.embed(query))
+            vector = _vector_literal(await self.embeddings.embed(query, task_type="RETRIEVAL_QUERY"))
         async with _pool(self.database).acquire() as conn:
             vector_rows = []
             keyword_rows = []
@@ -150,18 +150,30 @@ class _ArticleImageCache:
 
 
 def build_indexer(database: object) -> ArticleIndexer:
+    from app.provider_config import embedding_dimensions, llm_provider, selected_model
+    dimensions = embedding_dimensions()
     endpoint = os.environ.get("EMBEDDING_API_URL", "")
     model = os.environ.get("EMBEDDING_MODEL", "")
-    dimensions = int(os.environ.get("EMBEDDING_DIM", "1024"))
-    if not endpoint or not model:
-        raise RuntimeError("Set EMBEDDING_API_URL and EMBEDDING_MODEL to index articles")
-    from retrieval.embeddings import HttpEmbeddingProvider
+    embedding_provider = os.getenv("EMBEDDING_PROVIDER", "voyage").lower()
+    if embedding_provider == "gemini":
+        from app.gemini import GeminiEmbeddingProvider
+        embeddings = GeminiEmbeddingProvider(api_key=os.getenv("GEMINI_API_KEY", ""),
+            model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"), dimensions=dimensions, database=database)
+    elif embedding_provider == "voyage":
+        if not endpoint or not model:
+            raise RuntimeError("Set EMBEDDING_API_URL and EMBEDDING_MODEL to index articles")
+        from retrieval.embeddings import HttpEmbeddingProvider
+        embeddings = HttpEmbeddingProvider(endpoint, model, dimensions, os.environ.get("EMBEDDING_API_KEY"))
+    else:
+        raise ValueError("EMBEDDING_PROVIDER must be voyage or gemini")
     from multimodal.images import ClaudeVisionDescriber
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    strong_model = os.environ.get("MODEL_STRONG", "")
-    vision = ClaudeVisionDescriber(api_key=api_key, model=strong_model, database=database) if api_key and strong_model else None
-    return ArticleIndexer(database, HttpEmbeddingProvider(endpoint, model, dimensions,
-                           os.environ.get("EMBEDDING_API_KEY")), vision=vision)
+    provider = llm_provider()
+    api_key = os.getenv("GEMINI_API_KEY" if provider == "gemini" else "ANTHROPIC_API_KEY", "")
+    configured = os.getenv("MODEL_STRONG", "")
+    strong_model = selected_model("strong", configured) if configured or provider == "gemini" else ""
+    vision = ClaudeVisionDescriber(api_key=api_key, model=strong_model, database=database,
+        provider=provider) if api_key and strong_model else None
+    return ArticleIndexer(database, embeddings, vision=vision)
 
 
 async def index_directory(database: object, directory) -> tuple[int, int]:

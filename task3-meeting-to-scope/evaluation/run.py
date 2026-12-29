@@ -11,7 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from app.core.brain import HttpBrainClient
-from app.core.llm import ClaudeStructuredLLM
+from app.core.gemini import create_llm, scope_model
 from app.core.pipeline import ScopePipeline
 from app.core.schemas import PipelineOutput
 from approval.store import ApprovalError, ProjectStore
@@ -37,7 +37,7 @@ async def run_case(case: dict[str, Any], model: str, fast: str, root: Path) -> d
     logger.setLevel(logging.INFO)
     started = time.perf_counter()
     try:
-        pipeline = ScopePipeline(ClaudeStructuredLLM(), HttpBrainClient(), model_fast=fast,
+        pipeline = ScopePipeline(create_llm(), HttpBrainClient(), model_fast=scope_model("fast", fast),
             model_strong=model, hourly_rate=Decimal(os.environ["HOURLY_RATE"]),
             currency=os.getenv("CURRENCY", "USD"))
         result = await pipeline.run(root / "transcripts" / case["transcript"])

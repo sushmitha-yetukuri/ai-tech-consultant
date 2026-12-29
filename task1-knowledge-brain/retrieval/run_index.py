@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.config import MIGRATIONS_DIR
 from app.db import PostgresDatabase
+from app.provider_config import embedding_dimensions
 from ingestion.config import DEFAULT_DATA_DIR
 from retrieval.index import index_directory
 
@@ -16,7 +17,7 @@ async def _run(directory: Path) -> int:
     database_url = os.environ.get("DATABASE_URL", "")
     if not database_url:
         raise RuntimeError("DATABASE_URL is required")
-    dimensions = int(os.environ.get("EMBEDDING_DIM", "1024"))
+    dimensions = embedding_dimensions()
     database = PostgresDatabase(database_url, MIGRATIONS_DIR, dimensions)
     await database.connect()
     try:

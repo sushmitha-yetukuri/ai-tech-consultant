@@ -82,6 +82,11 @@ class PostgresDatabase:
                         )
                     applied_now.append(path.name)
                     log.info("applied migration %s", path.name)
+                dimension = await conn.fetchval("""SELECT atttypmod FROM pg_attribute
+                    WHERE attrelid='chunks'::regclass AND attname='embedding'""")
+                if dimension != self._embedding_dim:
+                    raise RuntimeError(f"Database vector dimension {dimension} differs from configured {self._embedding_dim}; "
+                                       "migrate and reindex before changing dimensions")
             finally:
                 await conn.execute("SELECT pg_advisory_unlock($1)", _MIGRATION_LOCK_ID)
         return applied_now

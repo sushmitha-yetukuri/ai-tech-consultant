@@ -13,7 +13,8 @@ from typing import Any
 
 from app.config import MIGRATIONS_DIR, get_settings
 from app.db import PostgresDatabase
-from app.rag.answerer import ClaudeAnswerer
+from app.rag.answerer import ClaudeAnswerer, GeminiAnswerer
+from app.provider_config import llm_provider, selected_model
 from app.rag.schemas import GroundedAnswer
 from retrieval.index import SearchMode, build_indexer
 
@@ -60,7 +61,10 @@ async def run_evaluation(*, model: str, modes: tuple[SearchMode, ...], top_k: in
     try:
         await database.migrate()
         indexer = build_indexer(database)
-        answerer = ClaudeAnswerer(api_key=settings.anthropic_api_key or "", model=model,
+        import os
+        answerer_type = GeminiAnswerer if llm_provider() == "gemini" else ClaudeAnswerer
+        key = os.getenv("GEMINI_API_KEY", "") if llm_provider() == "gemini" else settings.anthropic_api_key or ""
+        answerer = answerer_type(api_key=key, model=model,
             database=database, timeout_seconds=settings.llm_timeout_seconds)
         cases = load_cases()
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -86,8 +90,8 @@ async def run_evaluation(*, model: str, modes: tuple[SearchMode, ...], top_k: in
                         answer = GroundedAnswer(status="insufficient_evidence",
                             answer="I don't know based on the available sources.")
                     latency_ms = (time.perf_counter() - started) * 1000
-                    cost = await database.pool.fetchval("""SELECT COALESCE(SUM(cost),0) FROM llm_calls
-                        WHERE id>$1 AND task='query_answer' AND model=$2""", before_id, model)
+                    cost = await database.pool.fetchval("""SELECT CASE WHEN COUNT(*) FILTER (WHERE cost IS NULL)>0
+                        THEN NULL ELSE COALESCE(SUM(cost),0) END FROM llm_calls WHERE id>$1""", before_id)
                     cited_urls = [evidence[index].url for index in answer.source_ids
                                   if 0 <= index < len(evidence)]
                     retrieved_urls = [item.url for item in evidence]
@@ -95,7 +99,7 @@ async def run_evaluation(*, model: str, modes: tuple[SearchMode, ...], top_k: in
                     writer.writerow({"case_id": case["id"], "category": case["category"],
                         "model": model, "retrieval_mode": mode,
                         "expected_status": case["expected_status"], "predicted_status": answer.status,
-                        **scores, "latency_ms": latency_ms, "cost": float(cost),
+                        **scores, "latency_ms": latency_ms, "cost": float(cost) if cost is not None else None,
                         "expected_sources": json.dumps(case.get("expected_sources", [])),
                         "retrieved_sources": json.dumps(retrieved_urls),
                         "cited_sources": json.dumps(cited_urls), "answer": answer.answer})
@@ -117,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.top_k < 1:
         parser.error("--top-k must be positive")
     settings = get_settings()
-    model = args.model_strong or settings.model_strong
+    model = args.model_strong or selected_model("strong", settings.model_strong)
     paths = asyncio.run(run_evaluation(model=model, modes=tuple(args.modes),
                                        top_k=args.top_k, output_dir=args.output_dir))
     for path in paths:

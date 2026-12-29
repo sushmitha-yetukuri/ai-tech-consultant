@@ -38,7 +38,7 @@ def test_chunk_article_keeps_table_headers_with_rows() -> None:
 class FakeEmbedding:
     dimensions = 2
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[float]:
         return [1.0, 0.0]
 
 

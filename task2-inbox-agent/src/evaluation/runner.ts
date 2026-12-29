@@ -6,6 +6,7 @@ import { loadEmail } from "../email/load.js";
 import { ClaudeClassifier } from "../email/classifier.js";
 import { BrainHttpClient, type BrainResponse, type KnowledgeClient, type KnowledgeResult } from "../knowledge-client/client.js";
 import { DraftPipeline } from "../drafting/pipeline.js";
+import { configuredModel } from "../drafting/gemini.js";
 import type { DraftResult } from "../drafting/schemas.js";
 import { InteractionStore } from "../feedback/store.js";
 import { VersionedClaudeDrafter, type DraftPromptVersion } from "../autonomy/versioned-drafter.js";
@@ -46,8 +47,7 @@ export async function runCases(model: string, promptVersion: DraftPromptVersion,
   ids?: string[]): Promise<EvaluationRow[]> {
   const caseIds: string[] = ids ? ids : JSON.parse(await readFile(caseFile, "utf8")) as string[];
   if (caseIds.length !== 25) throw new Error(`Fixed evaluation set must contain 25 cases, found ${caseIds.length}`);
-  const modelFast = process.env.MODEL_FAST;
-  if (!modelFast) throw new Error("MODEL_FAST must be configured");
+  const modelFast = configuredModel("fast");
   const brain = new CapturingBrain(new BrainHttpClient());
   const store = new InteractionStore();
   const editRates = store.editRatesFor(caseIds);
@@ -130,7 +130,7 @@ function csvCell(value: unknown): string {
 function safeFile(value: string): string { return value.replace(/[^A-Za-z0-9_.-]/g, "_"); }
 
 async function main(): Promise<void> {
-  const strong = process.env.MODEL_STRONG;
+  const strong = configuredModel("strong");
   const compare = process.env.MODEL_STRONG_COMPARE;
   if (!strong || !compare) throw new Error("Set MODEL_STRONG and MODEL_STRONG_COMPARE to run the two-model evaluation");
   const paths = await runModelComparison(strong, compare);

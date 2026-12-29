@@ -4,6 +4,7 @@ import { loadEmail } from "../email/load.js";
 import { ClaudeDrafter } from "./drafter.js";
 import { DraftPipeline } from "./pipeline.js";
 import { draftResultSchema } from "./schemas.js";
+import { configuredModel } from "./gemini.js";
 
 const id = process.argv[2];
 if (!id) {
@@ -12,9 +13,8 @@ if (!id) {
 } else {
   try {
     const email = await loadEmail(id);
-    const fastModel = process.env.MODEL_FAST;
-    const strongModel = process.env.MODEL_STRONG;
-    if (!fastModel || !strongModel) throw new Error("Set MODEL_FAST and MODEL_STRONG in the environment.");
+    const fastModel = configuredModel("fast");
+    const strongModel = configuredModel("strong");
     const pipeline = new DraftPipeline(new BrainHttpClient(), new ClaudeClassifier(fastModel), new ClaudeDrafter(strongModel));
     const result = draftResultSchema.parse(await pipeline.run(email));
     console.log(JSON.stringify(result, null, 2));

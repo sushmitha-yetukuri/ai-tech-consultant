@@ -10,7 +10,7 @@ class EmbeddingProvider(Protocol):
     @property
     def dimensions(self) -> int: ...
 
-    async def embed(self, text: str) -> list[float]: ...
+    async def embed(self, text: str, *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[float]: ...
 
 
 class HttpEmbeddingProvider:
@@ -27,7 +27,7 @@ class HttpEmbeddingProvider:
     def dimensions(self) -> int:
         return self._dimensions
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[float]:
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             response = await client.post(self._endpoint, headers=headers,

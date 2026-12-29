@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z, type ZodType } from "zod";
+import { callGeminiJson, llmProvider } from "../drafting/gemini.js";
+import { requestContext } from "../drafting/request-context.js";
 
 interface ClaudeOptions<T> {
   task: string;
@@ -13,6 +15,10 @@ interface Usage { input_tokens?: number; output_tokens?: number }
 interface Message { content?: Array<{ type?: string; text?: string }>; usage?: Usage }
 
 export async function callPart7Claude<T>(options: ClaudeOptions<T>): Promise<T> {
+  if (llmProvider() === "gemini") {
+    const prompt = await readFile(join(process.cwd(), "prompts", options.promptFile), "utf8");
+    return callGeminiJson({ ...options, prompt });
+  }
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY is required for draft generation");
   const inputRate = requiredRate("CLAUDE_INPUT_COST_PER_MILLION");
@@ -62,5 +68,5 @@ function log(task: string, model: string, usage: Usage, duration: number, inputR
   const output = usage.output_tokens ?? null;
   const cost = input === null || output === null ? null : (input * inputRate + output * outputRate) / 1_000_000;
   console.info(JSON.stringify({ event: "llm_call", task, model, input_tokens: input, output_tokens: output,
-    cost, latency_ms: Math.round(duration) }));
+    cost, latency_ms: Math.round(duration), request_id: requestContext.getStore() ?? null }));
 }

@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { z, type ZodType } from "zod";
+import { callGeminiJson, llmProvider } from "./gemini.js";
+import { requestContext } from "./request-context.js";
 
 const promptDirectory = fileURLToPath(new URL("../../prompts/", import.meta.url));
 const messagesUrl = "https://api.anthropic.com/v1/messages";
@@ -20,6 +22,10 @@ interface Usage { input_tokens?: number; output_tokens?: number }
 interface AnthropicMessage { content?: Array<{ type?: string; text?: string }>; usage?: Usage }
 
 export async function callClaudeJson<T>(options: ClaudeJsonOptions<T>): Promise<T> {
+  if (llmProvider() === "gemini") {
+    const prompt = await readFile(`${promptDirectory}${options.promptFile}`, "utf8");
+    return callGeminiJson({ ...options, prompt });
+  }
   const apiKey = options.apiKey ?? process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is required to generate model output");
   const inputRate = requiredRate("CLAUDE_INPUT_COST_PER_MILLION");
@@ -74,7 +80,7 @@ function logCall(task: string, model: string, usage: Usage, elapsedMs: number,
     ? (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000
     : null;
   console.info(JSON.stringify({ event: "llm_call", task, model, input_tokens: inputTokens,
-    output_tokens: outputTokens, cost, latency_ms: Math.round(elapsedMs) }));
+    output_tokens: outputTokens, cost, latency_ms: Math.round(elapsedMs), request_id: requestContext.getStore() ?? null }));
 }
 
 function parseRate(name: string): number | null {

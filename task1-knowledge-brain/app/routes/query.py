@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.config import get_settings
 from app.escalation.service import EscalationService
 from app.models import QueryRequest, QueryResponse
-from app.rag.answerer import AnswerGenerationError, ClaudeAnswerer
+from app.rag.answerer import AnswerGenerationError, ClaudeAnswerer, GeminiAnswerer
+from app.provider_config import llm_provider, selected_model
+import os
 from app.rag.service import QueryService
 from retrieval.index import build_indexer
 
@@ -23,12 +25,15 @@ def _query_service(request: Request) -> QueryService:
     if service is not None:
         return service
     settings = get_settings()
-    if not settings.anthropic_api_key:
-        raise HTTPException(status_code=503, detail="Claude API is not configured")
     try:
+        provider = llm_provider()
+        key = os.getenv("GEMINI_API_KEY") if provider == "gemini" else settings.anthropic_api_key
+        if not key:
+            raise RuntimeError(f"{provider} API is not configured")
         indexer = build_indexer(request.app.state.db)
-        answerer = ClaudeAnswerer(api_key=settings.anthropic_api_key,
-            model=settings.model_strong, database=request.app.state.db,
+        answerer_type = GeminiAnswerer if provider == "gemini" else ClaudeAnswerer
+        answerer = answerer_type(api_key=key,
+            model=selected_model("strong", settings.model_strong), database=request.app.state.db,
             timeout_seconds=settings.llm_timeout_seconds)
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

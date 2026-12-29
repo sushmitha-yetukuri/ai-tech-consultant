@@ -11,6 +11,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.rag.schemas import GroundedAnswer
+from app.request_context import request_id
 
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "query-answer.v1.txt"
 
@@ -103,9 +104,30 @@ class ClaudeAnswerer:
         output_tokens = int(usage.get("output_tokens", 0))
         cost = (input_tokens * input_rate + output_tokens * output_rate) / 1_000_000
         async with pool.acquire() as conn:
-            await conn.execute("""INSERT INTO llm_calls(task, model, tokens_in, tokens_out, cost, latency_ms)
-                VALUES($1,$2,$3,$4,$5,$6)""", "query_answer", self.model, input_tokens,
-                output_tokens, cost, int(elapsed * 1000))
+            await conn.execute("""INSERT INTO llm_calls(task, model, tokens_in, tokens_out, cost, latency_ms, request_id)
+                VALUES($1,$2,$3,$4,$5,$6,$7)""", "query_answer", self.model, input_tokens,
+                output_tokens, cost, int(elapsed * 1000), request_id.get())
+
+
+class GeminiAnswerer(ClaudeAnswerer):
+    """Reuse the same source validation and retry loop for Gemini responses."""
+
+    def __init__(self, *, api_key: str, model: str, database: object,
+                 timeout_seconds: float = 30.0, max_attempts: int = 2) -> None:
+        self.api_key, self.model, self.database = api_key, model, database
+        self.timeout_seconds, self.max_attempts, self.transport = timeout_seconds, max_attempts, None
+
+    async def _call(self, client: httpx.AsyncClient, system_prompt: str,
+                    messages: list[dict[str, str]]) -> dict[str, object]:
+        from app.gemini import generate
+        try:
+            text = await generate(api_key=self.api_key, model=self.model, system=system_prompt,
+                contents="\n".join(f"{m['role']}: {m['content']}" for m in messages),
+                schema=GroundedAnswer.model_json_schema(), task="query_answer", database=self.database,
+                timeout_seconds=self.timeout_seconds)
+        except Exception as exc:
+            raise AnswerGenerationError("Gemini request failed") from exc
+        return {"content": [{"type": "text", "text": text}]}
 
 
 def _cost_rate(name: str) -> float:

@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import get_settings
+from app.request_context import request_id
 from app.db import Database, PostgresDatabase
 from app.models import ErrorResponse, HealthResponse
 from app.escalation.service import EscalationService
@@ -64,7 +65,11 @@ def create_app(db: Database | None = None, auto_migrate: bool | None = None, *,
         candidate = request.headers.get("x-request-id", "")
         valid_candidate = candidate and len(candidate) <= 128 and candidate.isprintable()
         request.state.request_id = candidate if valid_candidate else uuid.uuid4().hex
-        response = await call_next(request)
+        token = request_id.set(request.state.request_id)
+        try:
+            response = await call_next(request)
+        finally:
+            request_id.reset(token)
         response.headers["x-request-id"] = request.state.request_id
         return response
 

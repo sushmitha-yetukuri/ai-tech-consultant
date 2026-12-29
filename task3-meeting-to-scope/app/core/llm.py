@@ -10,6 +10,7 @@ from typing import Callable, Protocol, TypeVar
 
 import httpx
 from pydantic import BaseModel, ValidationError
+from app.core.request_context import request_id
 
 log = logging.getLogger("scope.llm")
 OutputModel = TypeVar("OutputModel", bound=BaseModel)
@@ -97,7 +98,7 @@ class ClaudeStructuredLLM:
             tokens_in * self.input_rate + tokens_out * self.output_rate) / 1_000_000
         log.info("llm_call %s", json.dumps({"model": model, "prompt": f"{prompt_name}.v1",
             "tokens_in": tokens_in, "tokens_out": tokens_out, "cost": cost,
-            "latency_ms": round(elapsed * 1000)}, separators=(",", ":")))
+            "latency_ms": round(elapsed * 1000), "request_id": request_id.get()}, separators=(",", ":")))
 
 
 def _required_cost_rate(name: str) -> float:

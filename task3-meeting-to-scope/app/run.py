@@ -4,7 +4,7 @@ import argparse, asyncio, json, os
 from decimal import Decimal
 from pathlib import Path
 from app.core.brain import HttpBrainClient
-from app.core.llm import ClaudeStructuredLLM
+from app.core.gemini import create_llm, scope_model
 from app.core.pipeline import ScopePipeline
 
 def render_markdown(result: object) -> str:
@@ -26,9 +26,8 @@ def render_markdown(result: object) -> str:
     return "\n".join(lines) + "\n"
 
 async def _run(args: argparse.Namespace) -> None:
-    fast, strong = os.getenv("MODEL_FAST"), os.getenv("MODEL_STRONG")
-    if not fast or not strong: raise SystemExit("MODEL_FAST and MODEL_STRONG must be configured")
-    pipeline = ScopePipeline(ClaudeStructuredLLM(), HttpBrainClient(), model_fast=fast, model_strong=strong, hourly_rate=args.hourly_rate, currency=args.currency.upper())
+    fast, strong = os.getenv("MODEL_FAST", ""), os.getenv("MODEL_STRONG", "")
+    pipeline = ScopePipeline(create_llm(), HttpBrainClient(), model_fast=scope_model("fast", fast), model_strong=scope_model("strong", strong), hourly_rate=args.hourly_rate, currency=args.currency.upper())
     result = await pipeline.run(args.transcript)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     stem = args.transcript.stem

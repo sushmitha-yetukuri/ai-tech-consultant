@@ -36,7 +36,7 @@ async def test_migrations_apply_cleanly_and_are_idempotent():
     db = PostgresDatabase(dsn, MIGRATIONS, embedding_dim=8)
     try:
         await db.connect(attempts=1)
-        assert await db.migrate() == ["001_init.sql"]
+        assert await db.migrate() == ["001_init.sql", "002_call_accounting.sql"]
         assert await db.migrate() == []  # second run applies nothing
         assert await db.ping()
         async with db.pool.acquire() as c:  # type: ignore[union-attr]

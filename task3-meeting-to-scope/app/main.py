@@ -9,7 +9,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from app.core.brain import HttpBrainClient
-from app.core.llm import ClaudeStructuredLLM
+from app.core.gemini import create_llm, scope_model
+from app.core.request_context import request_id as current_request_id
 from app.core.pipeline import ScopePipeline
 from app.core.schemas import PipelineOutput
 from approval.store import ApprovalError, ProjectStore
@@ -29,7 +30,11 @@ def create_app(store: ProjectStore | None = None) -> FastAPI:
         candidate = request.headers.get("x-request-id", "")
         request_id = candidate if candidate and len(candidate) <= 128 and candidate.isprintable() else uuid4().hex
         request.state.request_id = request_id
-        response = await call_next(request)
+        token = current_request_id.set(request_id)
+        try:
+            response = await call_next(request)
+        finally:
+            current_request_id.reset(token)
         response.headers["x-request-id"] = request_id
         return response
 
@@ -54,11 +59,15 @@ def create_app(store: ProjectStore | None = None) -> FastAPI:
         temp_path = Path(tempfile.gettempdir()) / f"scope-{uuid4().hex}.txt"
         try:
             temp_path.write_text(text, encoding="utf-8")
-            model_fast, model_strong = os.getenv("MODEL_FAST"), os.getenv("MODEL_STRONG")
-            if not model_fast or not model_strong:
-                raise HTTPException(503, "MODEL_FAST and MODEL_STRONG are required")
-            result = await ScopePipeline(ClaudeStructuredLLM(), HttpBrainClient(), model_fast=model_fast,
-                model_strong=model_strong, hourly_rate=hourly_rate, currency=currency.upper()).run(
+            model_fast, model_strong = os.getenv("MODEL_FAST", ""), os.getenv("MODEL_STRONG", "")
+            try:
+                fast = scope_model("fast", model_fast)
+                strong = scope_model("strong", model_strong)
+                llm = create_llm()
+            except ValueError as exc:
+                raise HTTPException(503, str(exc)) from exc
+            result = await ScopePipeline(llm, HttpBrainClient(), model_fast=fast,
+                model_strong=strong, hourly_rate=hourly_rate, currency=currency.upper()).run(
                     temp_path, request_id=request.state.request_id)
         except HTTPException:
             raise

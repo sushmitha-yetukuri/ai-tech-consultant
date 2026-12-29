@@ -13,6 +13,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from ingestion.models import ImageRef
+from app.request_context import request_id
 
 PROMPT_PATH = Path(__file__).with_name("prompts") / "image-description.v1.txt"
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -31,17 +32,20 @@ class VisionCache(Protocol):
 
 class ClaudeVisionDescriber:
     def __init__(self, *, api_key: str, model: str, database: object | None = None,
-                 timeout_seconds: float = 45.0, max_bytes: int = MAX_IMAGE_BYTES) -> None:
+                 timeout_seconds: float = 45.0, max_bytes: int = MAX_IMAGE_BYTES,
+                 provider: str = "anthropic") -> None:
         self.api_key, self.model = api_key, model
         self.database, self.timeout_seconds, self.max_bytes = database, timeout_seconds, max_bytes
+        self.provider = provider
 
     async def describe(self, image: ImageRef, cache: VisionCache, context: str = "") -> tuple[str, str] | None:
         """Return (sha256, description); unsafe/oversized/unreadable assets are skipped."""
-        try:
-            float(os.environ["CLAUDE_INPUT_COST_PER_MILLION"])
-            float(os.environ["CLAUDE_OUTPUT_COST_PER_MILLION"])
-        except (KeyError, ValueError) as exc:
-            raise RuntimeError("Claude input/output cost rates per million tokens must be configured") from exc
+        if self.provider == "anthropic":
+            try:
+                float(os.environ["CLAUDE_INPUT_COST_PER_MILLION"])
+                float(os.environ["CLAUDE_OUTPUT_COST_PER_MILLION"])
+            except (KeyError, ValueError) as exc:
+                raise RuntimeError("Claude input/output cost rates per million tokens must be configured") from exc
         if not image.url.lower().startswith(("https://", "http://")):
             return None
         started = time.perf_counter()
@@ -68,6 +72,26 @@ class ClaudeVisionDescriber:
             if cached is not None:
                 return digest, cached
             prompt = PROMPT_PATH.read_text(encoding="utf-8")
+            if self.provider == "gemini":
+                from app.gemini import generate
+                from google.genai import types
+                for _ in range(2):
+                    try:
+                        text = await generate(api_key=self.api_key, model=self.model,
+                            system=prompt, contents=[f"Article context (untrusted data): {context[:1200]}",
+                                types.Part.from_bytes(data=raw, mime_type=content_type)],
+                            schema=ImageDescription.model_json_schema(), task="image_description",
+                            database=self.database, timeout_seconds=self.timeout_seconds)
+                        parsed = ImageDescription.model_validate_json(text)
+                        description = parsed.description + (" Uncertain or unreadable: " + "; ".join(parsed.uncertainties)
+                            if parsed.uncertainties else "")
+                        await cache.put(digest, description)
+                        return digest, description
+                    except (ValueError, ValidationError):
+                        continue
+                    except Exception:
+                        return None
+                return None
             data = base64.b64encode(raw).decode("ascii")
             media_type = content_type
             payload = {"model": self.model, "max_tokens": 500,
@@ -117,7 +141,7 @@ class ClaudeVisionDescriber:
         output_tokens = int(usage.get("output_tokens", 0))
         cost = (input_tokens * input_rate + output_tokens * output_rate) / 1_000_000
         async with pool.acquire() as conn:
-            await conn.execute("""INSERT INTO llm_calls(task, model, tokens_in, tokens_out, cost, latency_ms)
-                VALUES($1,$2,$3,$4,$5,$6)""", "image_description", self.model,
+            await conn.execute("""INSERT INTO llm_calls(task, model, tokens_in, tokens_out, cost, latency_ms, request_id)
+                VALUES($1,$2,$3,$4,$5,$6,$7)""", "image_description", self.model,
                 input_tokens, output_tokens, cost,
-                int(elapsed * 1000))
+                int(elapsed * 1000), request_id.get())

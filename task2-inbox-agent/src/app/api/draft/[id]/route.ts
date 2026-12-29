@@ -7,6 +7,8 @@ import { VersionedClaudeDrafter } from "../../../../autonomy/versioned-drafter.j
 import { VersionedClaudeClassifier } from "../../../../autonomy/versioned-classifier.js";
 import { interactionForClient, jsonResponse } from "../../view.js";
 import type { EmailRecord } from "../../../../email/schema.js";
+import { requestContext } from "../../../../drafting/request-context.js";
+import { configuredModel } from "../../../../drafting/gemini.js";
 
 export const runtime = "nodejs";
 
@@ -15,6 +17,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const incomingId = request.headers.get("x-request-id");
   const requestId = incomingId && /^[\x20-\x7e]{1,128}$/.test(incomingId)
     ? incomingId : randomUUID();
+  return requestContext.run(requestId, async () => {
   const store = new InteractionStore();
   let email: EmailRecord | null = null;
   try {
@@ -22,12 +25,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (existing) return jsonResponse({ request_id: existing.requestId ?? requestId,
       interaction: interactionForClient(existing), reused: true }, { headers: { "x-request-id": existing.requestId ?? requestId } });
     email = await loadEmail(id);
-    const modelFast = process.env.MODEL_FAST;
-    const modelStrong = process.env.MODEL_STRONG;
-    if (!modelFast || !modelStrong) {
-      store.recordDraftFailure(email.id, "MODEL_FAST and MODEL_STRONG must be configured");
-      return jsonResponse({ request_id: requestId, error: "MODEL_FAST and MODEL_STRONG must be configured" }, { status: 503, headers: { "x-request-id": requestId } });
-    }
+    const modelFast = configuredModel("fast");
+    const modelStrong = configuredModel("strong");
     const promptVersion = store.promptVersion();
     const brain = new BrainHttpClient();
     const pipeline = new DraftPipeline(brain, new VersionedClaudeClassifier(modelFast),
@@ -48,4 +47,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const responseId = email ? store.getByEmailId(email.id)?.requestId ?? requestId : requestId;
     return jsonResponse({ request_id: responseId, error: message }, { status: 502, headers: { "x-request-id": responseId } });
   } finally { store.close(); }
+  });
 }
