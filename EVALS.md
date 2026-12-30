@@ -4,7 +4,7 @@
 
 The evaluation runners make live model calls and write per-case CSV output. This report uses only the case counts in the checked-in fixtures and test runs actually observed in this repository. It does not substitute mocked responses or made-up scores for model evaluations.
 
-**Live model evaluation status: pending for all three tasks.** No Task 1, Task 2, or Task 3 result CSVs were present in their result folders when this report was prepared. The local environment does not have the required Claude API key, model IDs, or configured token-cost rates. Therefore quality, citation accuracy, abstention, groundedness, unsafe commitments, edit rate, estimate error, latency, and live cost are all unreported. Run the commands below after configuring credentials and rates; then append the resulting measured comparison here.
+**Live model evaluation status: pending for all three tasks.** No Task 1, Task 2, or Task 3 result CSVs were present in their result folders when this report was prepared. The local environment does not have the required Gemini API key, model IDs, or configured token-cost rates. Therefore quality, citation accuracy, abstention, groundedness, unsafe commitments, edit rate, estimate error, latency, and live cost are all unreported. Run the commands below after configuring credentials and rates; then append the resulting measured comparison here.
 
 The fixed case counts below were read from the checked-in case files. They describe evaluation inputs, not successful model outcomes.
 
@@ -24,7 +24,7 @@ The fixed case counts below were read from the checked-in case files. They descr
 | Scope / first configured model | Pending | Pending | Pending | Pending | Pending |
 | Scope / second configured model | Pending | Pending | Pending | Pending | Pending |
 
-These entries intentionally remain pending rather than showing empty-run averages as zero. Model IDs come from environment variables and are written into each produced CSV. Claude call logs contain measured tokens, rate-based cost, and elapsed time. Do not compare cost unless both model rate variables are configured consistently.
+These entries intentionally remain pending rather than showing empty-run averages as zero. Model IDs come from environment variables and are written into each produced CSV. Gemini call logs contain measured tokens, rate-based cost, and elapsed time. Do not compare cost unless both model rate variables are configured consistently.
 
 ## What each runner measures
 

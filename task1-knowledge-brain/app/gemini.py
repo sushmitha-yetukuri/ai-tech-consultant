@@ -11,6 +11,7 @@ from typing import Any
 from google import genai
 from google.genai import types
 from app.request_context import request_id
+from app.pacing import paced_call
 
 log = logging.getLogger("brain.gemini")
 
@@ -46,13 +47,14 @@ def usage_tokens(response: Any) -> tuple[int | None, int | None]:
 async def record_call(database: object | None, task: str, model: str, incoming: int | None,
                       outgoing: int | None, cost: float | None, elapsed: float) -> None:
     log.info("gemini_call task=%s model=%s input_tokens=%s output_tokens=%s cost=%s latency_ms=%s request_id=%s",
-             task, model, incoming, outgoing, cost, round(elapsed * 1000), request_id.get())
+             task, model, incoming, outgoing, 0, round(elapsed * 1000), request_id.get())
+    log.info("actual_cost_usd=0 paid_equivalent_cost_usd=%s billing=free_tier_assumed", cost)
     pool = getattr(database, "pool", database)
     if pool is None:
         return
     async with pool.acquire() as conn:
         await conn.execute("""INSERT INTO llm_calls(task, model, tokens_in, tokens_out, cost, latency_ms, request_id)
-            VALUES($1,$2,$3,$4,$5,$6,$7)""", task, model, incoming, outgoing, cost, round(elapsed * 1000), request_id.get())
+            VALUES($1,$2,$3,$4,$5,$6,$7)""", task, model, incoming, outgoing, 0, round(elapsed * 1000), request_id.get())
 
 
 async def generate(*, api_key: str, model: str, system: str, contents: Any,
@@ -64,9 +66,9 @@ async def generate(*, api_key: str, model: str, system: str, contents: Any,
     try:
         async with genai.Client(api_key=api_key, http_options=types.HttpOptions(
                 timeout=round(timeout_seconds * 1000))).aio as client:
-            response = await client.models.generate_content(model=model, contents=contents,
+            response = await paced_call(lambda: client.models.generate_content(model=model, contents=contents,
                 config=types.GenerateContentConfig(system_instruction=system,
-                    response_mime_type="application/json", response_json_schema=schema))
+                    response_mime_type="application/json", response_json_schema=schema)))
         incoming, outgoing = usage_tokens(response)
         if incoming is not None and outgoing is not None:
             cost = (incoming * rates[0] + outgoing * rates[1]) / 1_000_000
@@ -90,8 +92,8 @@ class GeminiEmbeddingProvider:
             raise ValueError("Invalid Gemini embedding rate")
         try:
             async with genai.Client(api_key=self.api_key).aio as client:
-                response = await client.models.embed_content(model=self.model, contents=text,
-                    config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=self.dimensions))
+                response = await paced_call(lambda: client.models.embed_content(model=self.model, contents=text,
+                    config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=self.dimensions)))
             usage = getattr(response, "usage_metadata", None)
             incoming = getattr(usage, "prompt_token_count", None)
             if incoming is not None:

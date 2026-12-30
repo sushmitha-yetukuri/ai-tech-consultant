@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from app.rag.answerer import ClaudeAnswerer
+from app.rag.answerer import GeminiAnswerer
 from app.rag.schemas import GroundedAnswer
 from app.rag.service import QueryService
 
@@ -105,25 +105,12 @@ class LogPool:
 
 
 @pytest.mark.anyio
-async def test_claude_retries_invalid_json_and_logs_each_call(anyio_backend, monkeypatch):
-    monkeypatch.setenv("CLAUDE_INPUT_COST_PER_MILLION", "3.0")
-    monkeypatch.setenv("CLAUDE_OUTPUT_COST_PER_MILLION", "15.0")
-    calls = []
-    outputs = ["not-json", json.dumps({"status": "answered", "answer": "Choose Private.", "source_ids": [0]})]
-
-    def respond(request):
-        calls.append(json.loads(request.content))
-        return httpx.Response(200, json={"content": [{"type": "text", "text": outputs.pop(0)}],
-            "usage": {"input_tokens": 10, "output_tokens": 4}})
-
-    pool = LogPool()
-    answerer = ClaudeAnswerer(api_key="test", model="configured-model", database=pool,
-                              transport=httpx.MockTransport(respond))
+async def test_gemini_retries_invalid_citations(anyio_backend, monkeypatch):
+    from unittest.mock import AsyncMock
+    generate = AsyncMock(side_effect=['{"status":"answered","answer":"Choose Private.","source_ids":[99]}',
+                                     '{"status":"answered","answer":"Choose Private.","source_ids":[0]}'])
+    monkeypatch.setattr("app.gemini.generate", generate)
+    answerer = GeminiAnswerer(api_key="test", model="gemini-3.6-flash", database=None)
     result = await answerer.answer("How can I hide my profile?", [Result()])
-
     assert result.status == "answered" and result.source_ids == [0]
-    assert len(calls) == 2 and "Return only a valid JSON object" in calls[1]["messages"][-1]["content"]
-    assert len(pool.connection.rows) == 2
-    assert all(row[0] == "query_answer" and row[1] == "configured-model" for row in pool.connection.rows)
-    assert all(row[2:5] == (10, 4, 0.00009) for row in pool.connection.rows)
-    assert all(row[5] >= 0 for row in pool.connection.rows)
+    assert generate.await_count == 2

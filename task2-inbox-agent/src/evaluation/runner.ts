@@ -3,13 +3,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
 import { loadEmail } from "../email/load.js";
-import { ClaudeClassifier } from "../email/classifier.js";
+import { GeminiClassifier } from "../email/classifier.js";
 import { BrainHttpClient, type BrainResponse, type KnowledgeClient, type KnowledgeResult } from "../knowledge-client/client.js";
 import { DraftPipeline } from "../drafting/pipeline.js";
 import { configuredModel } from "../drafting/gemini.js";
 import type { DraftResult } from "../drafting/schemas.js";
 import { InteractionStore } from "../feedback/store.js";
-import { VersionedClaudeDrafter, type DraftPromptVersion } from "../autonomy/versioned-drafter.js";
+import { VersionedGeminiDrafter, type DraftPromptVersion } from "../autonomy/versioned-drafter.js";
 import { scoreCase, type CaseMetrics } from "./metrics.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,8 +76,8 @@ export async function runCases(model: string, promptVersion: DraftPromptVersion,
       let result: DraftResult | null = null;
       let errorMessage: string | null = null;
       try {
-        const pipeline = new DraftPipeline(brain, new ClaudeClassifier(modelFast),
-          new VersionedClaudeDrafter(model, promptVersion));
+        const pipeline = new DraftPipeline(brain, new GeminiClassifier(modelFast),
+          new VersionedGeminiDrafter(model, promptVersion));
         result = await pipeline.run(email);
       } catch (error) {
         errorMessage = error instanceof Error ? error.message : "Unknown evaluation error";

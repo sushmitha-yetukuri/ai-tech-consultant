@@ -5,7 +5,7 @@ from typing import Protocol
 
 from app.escalation.service import EscalationService, evidence_dicts
 from app.models import QueryResponse, Source
-from app.rag.answerer import ClaudeAnswerer
+from app.rag.answerer import GeminiAnswerer
 from app.rag.schemas import GroundedAnswer
 
 

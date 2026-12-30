@@ -150,29 +150,13 @@ class _ArticleImageCache:
 
 
 def build_indexer(database: object) -> ArticleIndexer:
-    from app.provider_config import embedding_dimensions, llm_provider, selected_model
-    dimensions = embedding_dimensions()
-    endpoint = os.environ.get("EMBEDDING_API_URL", "")
-    model = os.environ.get("EMBEDDING_MODEL", "")
-    embedding_provider = os.getenv("EMBEDDING_PROVIDER", "voyage").lower()
-    if embedding_provider == "gemini":
-        from app.gemini import GeminiEmbeddingProvider
-        embeddings = GeminiEmbeddingProvider(api_key=os.getenv("GEMINI_API_KEY", ""),
-            model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"), dimensions=dimensions, database=database)
-    elif embedding_provider == "voyage":
-        if not endpoint or not model:
-            raise RuntimeError("Set EMBEDDING_API_URL and EMBEDDING_MODEL to index articles")
-        from retrieval.embeddings import HttpEmbeddingProvider
-        embeddings = HttpEmbeddingProvider(endpoint, model, dimensions, os.environ.get("EMBEDDING_API_KEY"))
-    else:
-        raise ValueError("EMBEDDING_PROVIDER must be voyage or gemini")
-    from multimodal.images import ClaudeVisionDescriber
-    provider = llm_provider()
-    api_key = os.getenv("GEMINI_API_KEY" if provider == "gemini" else "ANTHROPIC_API_KEY", "")
-    configured = os.getenv("MODEL_STRONG", "")
-    strong_model = selected_model("strong", configured) if configured or provider == "gemini" else ""
-    vision = ClaudeVisionDescriber(api_key=api_key, model=strong_model, database=database,
-        provider=provider) if api_key and strong_model else None
+    from app.provider_config import embedding_dimensions, selected_model
+    from app.gemini import GeminiEmbeddingProvider
+    from multimodal.images import GeminiVisionDescriber
+    key = os.getenv("GEMINI_API_KEY", "")
+    embeddings = GeminiEmbeddingProvider(api_key=key, model=os.getenv("GEMINI_EMBEDDING_MODEL") or "gemini-embedding-001",
+        dimensions=embedding_dimensions(), database=database)
+    vision = GeminiVisionDescriber(api_key=key, model=selected_model("strong"), database=database)
     return ArticleIndexer(database, embeddings, vision=vision)
 
 

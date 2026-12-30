@@ -1,6 +1,6 @@
 # Knowledge Brain API
 
-Base URL: `http://localhost:8000`. Protected endpoints require `x-api-key: $BRAIN_API_KEY`. Set `MODEL_STRONG`, `ANTHROPIC_API_KEY`, `EMBEDDING_API_URL`, `EMBEDDING_MODEL`, `EMBEDDING_DIM`, and both `CLAUDE_*_COST_PER_MILLION` rates for query and expert indexing.
+Base URL: `http://localhost:8000`. Protected endpoints require `x-api-key: $BRAIN_API_KEY`. Set `MODEL_STRONG`, `GEMINI_API_KEY`, `GEMINI_GEMINI_EMBEDDING_MODEL`, `GEMINI_EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, and both `Gemini usage logging` rates for query and expert indexing.
 
 ## Health
 

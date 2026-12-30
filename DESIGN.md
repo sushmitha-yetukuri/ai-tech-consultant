@@ -4,7 +4,7 @@
 
 A support team receives product questions, email requests, and meeting notes in different forms. The useful information is spread across help pages, people’s inboxes, and conversations. A plausible-sounding answer can still be harmful if it has no source, commits to a refund or date, or turns a tentative meeting comment into an approved project promise.
 
-This capstone makes those three workflows easier to review. The Knowledge Brain retrieves passages and asks Claude to answer only from them. The Inbox Agent prepares a classified, evidence-linked email draft and records a human decision. Meeting to Scope turns timestamped dialogue into traceable requirements, feasibility checks, an estimate range, and a proposal draft. A named reviewer approves a scope version before the app marks it sendable. Both send actions are simulations.
+This capstone makes those three workflows easier to review. The Knowledge Brain retrieves passages and asks Gemini to answer only from them. The Inbox Agent prepares a classified, evidence-linked email draft and records a human decision. Meeting to Scope turns timestamped dialogue into traceable requirements, feasibility checks, an estimate range, and a proposal draft. A named reviewer approves a scope version before the app marks it sendable. Both send actions are simulations.
 
 ## How the parts connect
 
@@ -18,9 +18,9 @@ flowchart LR
   ScopePipe -->|HTTP /query + X-Request-ID| Brain
   Brain --> Retrieval[Chunk index\nvector, keyword, hybrid]
   Retrieval --> Pg[(Postgres + pgvector)]
-  Brain --> Claude[Claude API\nmodels from environment]
-  EmailPipe --> Claude
-  ScopePipe --> Claude
+  Brain --> Gemini[Gemini API\nmodels from environment]
+  EmailPipe --> Gemini
+  ScopePipe --> Gemini
   Inbox --> InboxDB[(SQLite interactions\naudit and autonomy)]
   ScopeUI --> ScopeDB[(SQLite scope versions\napprovals)]
 ```
@@ -65,7 +65,7 @@ Scope versions are stored in SQLite. A newer AI draft never becomes the baseline
 
 ## What breaks
 
-The Brain needs a reachable Postgres service and healthy migrations. Without indexed pages, an answer may abstain. Live query, draft, and scope runs need Claude credentials and cost rates; without them, model calls fail explicitly. Tasks 2 and 3 also depend on the Brain HTTP service and shared API key configuration. Request IDs make one request traceable but do not make retries of an LLM call free or exactly once.
+The Brain needs a reachable Postgres service and healthy migrations. Without indexed pages, an answer may abstain. Live query, draft, and scope runs need Gemini credentials and cost rates; without them, model calls fail explicitly. Tasks 2 and 3 also depend on the Brain HTTP service and shared API key configuration. Request IDs make one request traceable but do not make retries of an LLM call free or exactly once.
 
 A transcript can be ambiguous, contradictory, or incorrectly timestamped. The pipeline preserves source quotes and asks questions, but a person must resolve them. Semantic diffing can pair similar descriptions imperfectly; reviewers should inspect changed items. Estimates depend on scope assumptions and are not delivery commitments. Autonomy thresholds are configuration values, not proof that a category is safe for every message.
 

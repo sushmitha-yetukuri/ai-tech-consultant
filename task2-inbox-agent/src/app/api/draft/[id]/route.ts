@@ -3,8 +3,8 @@ import { loadEmail } from "../../../../email/load.js";
 import { BrainHttpClient } from "../../../../knowledge-client/client.js";
 import { DraftPipeline } from "../../../../drafting/pipeline.js";
 import { InteractionStore } from "../../../../feedback/store.js";
-import { VersionedClaudeDrafter } from "../../../../autonomy/versioned-drafter.js";
-import { VersionedClaudeClassifier } from "../../../../autonomy/versioned-classifier.js";
+import { VersionedGeminiDrafter } from "../../../../autonomy/versioned-drafter.js";
+import { VersionedGeminiClassifier } from "../../../../autonomy/versioned-classifier.js";
 import { interactionForClient, jsonResponse } from "../../view.js";
 import type { EmailRecord } from "../../../../email/schema.js";
 import { requestContext } from "../../../../drafting/request-context.js";
@@ -29,8 +29,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const modelStrong = configuredModel("strong");
     const promptVersion = store.promptVersion();
     const brain = new BrainHttpClient();
-    const pipeline = new DraftPipeline(brain, new VersionedClaudeClassifier(modelFast),
-      new VersionedClaudeDrafter(modelStrong, promptVersion === "v2" ? "v2" : "v1"));
+    const pipeline = new DraftPipeline(brain, new VersionedGeminiClassifier(modelFast),
+      new VersionedGeminiDrafter(modelStrong, promptVersion === "v2" ? "v2" : "v1"));
     const result = await pipeline.run(email, requestId);
     if (result.status === "brain_unavailable") {
       store.recordDraftFailure(email.id, `Brain unavailable before classification: ${result.message}`);

@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.config import get_settings
 from app.escalation.service import EscalationService
 from app.models import QueryRequest, QueryResponse
-from app.rag.answerer import AnswerGenerationError, ClaudeAnswerer, GeminiAnswerer
-from app.provider_config import llm_provider, selected_model
+from app.rag.answerer import AnswerGenerationError, GeminiAnswerer
+from app.provider_config import selected_model
 import os
 from app.rag.service import QueryService
 from retrieval.index import build_indexer
@@ -26,13 +26,11 @@ def _query_service(request: Request) -> QueryService:
         return service
     settings = get_settings()
     try:
-        provider = llm_provider()
-        key = os.getenv("GEMINI_API_KEY") if provider == "gemini" else settings.anthropic_api_key
+        key = settings.gemini_api_key
         if not key:
-            raise RuntimeError(f"{provider} API is not configured")
+            raise RuntimeError("Gemini API is not configured")
         indexer = build_indexer(request.app.state.db)
-        answerer_type = GeminiAnswerer if provider == "gemini" else ClaudeAnswerer
-        answerer = answerer_type(api_key=key,
+        answerer = GeminiAnswerer(api_key=key,
             model=selected_model("strong", settings.model_strong), database=request.app.state.db,
             timeout_seconds=settings.llm_timeout_seconds)
     except (RuntimeError, ValueError) as exc:
@@ -55,6 +53,6 @@ async def query(body: QueryRequest, request: Request) -> QueryResponse:
     except AnswerGenerationError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Claude request failed") from exc
+        raise HTTPException(status_code=502, detail="Gemini request failed") from exc
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # Models: must be provided by the environment.
     model_fast: str = Field(default="", alias="MODEL_FAST")
     model_strong: str = Field(default="", alias="MODEL_STRONG")
-    anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
 
     database_url: str = Field(alias="DATABASE_URL")
     auto_migrate: bool = Field(default=True, alias="AUTO_MIGRATE")

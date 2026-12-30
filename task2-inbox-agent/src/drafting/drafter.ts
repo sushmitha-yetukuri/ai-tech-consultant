@@ -3,17 +3,17 @@ import type { BrainResponse } from "../knowledge-client/client.js";
 import type { Classification } from "../email/classifier.js";
 import type { EmailRecord } from "../email/schema.js";
 import { draftSchema, type Draft } from "./schemas.js";
-import { callClaudeJson } from "./claude.js";
+import { callGeminiJson } from "./gemini.js";
 
 export interface Drafter {
   draft(email: EmailRecord, classification: Classification, brain: BrainResponse): Promise<Draft>;
 }
 
-export class ClaudeDrafter implements Drafter {
+export class GeminiDrafter implements Drafter {
   constructor(private readonly model: string) {}
 
   async draft(email: EmailRecord, classification: Classification, brain: BrainResponse): Promise<Draft> {
-    const generated = await callClaudeJson({
+    const generated = await callGeminiJson({
       task: "email_draft",
       model: this.model,
       promptFile: "draft-reply.v1.txt",

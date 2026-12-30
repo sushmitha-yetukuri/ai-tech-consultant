@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.llm import StructuredOutputError
 from app.core.request_context import request_id
+from app.core.pacing import paced_call
 
 T = TypeVar("T", bound=BaseModel)
 log = logging.getLogger("scope.llm")
@@ -60,10 +61,10 @@ class GeminiStructuredLLM:
             try:
                 async with genai.Client(api_key=self.api_key, http_options=types.HttpOptions(
                         timeout=round(self.timeout * 1000))).aio as client:
-                    response = await client.models.generate_content(model=model,
+                    response = await paced_call(lambda: client.models.generate_content(model=model,
                         contents=json.dumps(payload, ensure_ascii=False) + repair,
                         config=types.GenerateContentConfig(system_instruction=prompt,
-                            response_mime_type="application/json", response_json_schema=output_model.model_json_schema()))
+                            response_mime_type="application/json", response_json_schema=output_model.model_json_schema())))
                 usage = getattr(response, "usage_metadata", None)
                 incoming = getattr(usage, "prompt_token_count", None)
                 candidates = getattr(usage, "candidates_token_count", None)
@@ -79,28 +80,14 @@ class GeminiStructuredLLM:
                 repair = "\nReturn corrected JSON matching the schema and source evidence."
             finally:
                 log.info("llm_call %s", json.dumps({"model": model, "prompt": f"{prompt_name}.v1",
-                    "tokens_in": incoming, "tokens_out": outgoing, "cost": cost,
+                    "tokens_in": incoming, "tokens_out": outgoing, "actual_cost_usd": 0, "paid_equivalent_cost_usd": cost, "billing": "free_tier_assumed",
                     "latency_ms": round((time.perf_counter() - started) * 1000),
                     "request_id": request_id.get()}, separators=(",", ":")))
         raise StructuredOutputError("Gemini failed to produce valid structured output") from last
 
 
-def scope_provider() -> str:
-    provider = os.getenv("LLM_PROVIDER", "anthropic").lower()
-    if provider not in {"anthropic", "gemini"}:
-        raise ValueError("LLM_PROVIDER must be anthropic or gemini")
-    return provider
+def scope_model(kind: str, configured: str = "") -> str:
+    return os.getenv(f"MODEL_{kind.upper()}") or {"fast": "gemini-3.5-flash-lite", "strong": "gemini-3.6-flash"}[kind]
 
-
-def scope_model(kind: str, configured: str) -> str:
-    if scope_provider() == "anthropic":
-        if not configured:
-            raise ValueError(f"MODEL_{kind.upper()} must be configured")
-        return configured
-    default = {"fast": "gemini-3.5-flash-lite", "strong": "gemini-3.6-flash"}[kind]
-    return configured if configured.startswith("gemini-") else os.getenv(f"GEMINI_MODEL_{kind.upper()}") or default
-
-
-def create_llm():
-    from app.core.llm import ClaudeStructuredLLM
-    return GeminiStructuredLLM() if scope_provider() == "gemini" else ClaudeStructuredLLM()
+def create_llm() -> GeminiStructuredLLM:
+    return GeminiStructuredLLM()

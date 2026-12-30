@@ -13,8 +13,8 @@ from typing import Any
 
 from app.config import MIGRATIONS_DIR, get_settings
 from app.db import PostgresDatabase
-from app.rag.answerer import ClaudeAnswerer, GeminiAnswerer
-from app.provider_config import llm_provider, selected_model
+from app.rag.answerer import GeminiAnswerer
+from app.provider_config import selected_model
 from app.rag.schemas import GroundedAnswer
 from retrieval.index import SearchMode, build_indexer
 
@@ -62,9 +62,7 @@ async def run_evaluation(*, model: str, modes: tuple[SearchMode, ...], top_k: in
         await database.migrate()
         indexer = build_indexer(database)
         import os
-        answerer_type = GeminiAnswerer if llm_provider() == "gemini" else ClaudeAnswerer
-        key = os.getenv("GEMINI_API_KEY", "") if llm_provider() == "gemini" else settings.anthropic_api_key or ""
-        answerer = answerer_type(api_key=key, model=model,
+        answerer = GeminiAnswerer(api_key=os.getenv("GEMINI_API_KEY", ""), model=model,
             database=database, timeout_seconds=settings.llm_timeout_seconds)
         cases = load_cases()
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")

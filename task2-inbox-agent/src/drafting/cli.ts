@@ -1,7 +1,7 @@
 import { BrainHttpClient } from "../knowledge-client/client.js";
-import { ClaudeClassifier } from "../email/classifier.js";
+import { GeminiClassifier } from "../email/classifier.js";
 import { loadEmail } from "../email/load.js";
-import { ClaudeDrafter } from "./drafter.js";
+import { GeminiDrafter } from "./drafter.js";
 import { DraftPipeline } from "./pipeline.js";
 import { draftResultSchema } from "./schemas.js";
 import { configuredModel } from "./gemini.js";
@@ -15,7 +15,7 @@ if (!id) {
     const email = await loadEmail(id);
     const fastModel = configuredModel("fast");
     const strongModel = configuredModel("strong");
-    const pipeline = new DraftPipeline(new BrainHttpClient(), new ClaudeClassifier(fastModel), new ClaudeDrafter(strongModel));
+    const pipeline = new DraftPipeline(new BrainHttpClient(), new GeminiClassifier(fastModel), new GeminiDrafter(strongModel));
     const result = draftResultSchema.parse(await pipeline.run(email));
     console.log(JSON.stringify(result, null, 2));
     if (result.status === "brain_unavailable") process.exitCode = 1;

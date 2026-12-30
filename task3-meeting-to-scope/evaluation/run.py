@@ -75,7 +75,7 @@ async def run_case(case: dict[str, Any], model: str, fast: str, root: Path) -> d
         logger.removeHandler(collector)
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run real Task 3 evaluations with two configured Claude model IDs")
+    parser = argparse.ArgumentParser(description="Run real Task 3 evaluations with two configured Gemini model IDs")
     parser.add_argument("--models", nargs=2, required=True, help="Two model IDs; MODEL_FAST remains read from environment")
     parser.add_argument("--cases", type=Path, default=Path(__file__).with_name("cases.jsonl"))
     parser.add_argument("--output-dir", type=Path, default=Path(__file__).parent / "results")

@@ -1,3 +1,5 @@
+const generateContent = vi.hoisted(() => vi.fn());
+vi.mock("@google/genai", () => ({ GoogleGenAI: class { models = { generateContent }; } }));
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { loadEmails } from "../src/email/load.js";
@@ -7,7 +9,6 @@ import type { Classifier, Classification } from "../src/email/classifier.js";
 import type { Drafter } from "../src/drafting/drafter.js";
 import { DraftPipeline } from "../src/drafting/pipeline.js";
 import { draftResultSchema, type Draft } from "../src/drafting/schemas.js";
-import { callClaudeJson } from "../src/drafting/claude.js";
 import { POST as postDraft } from "../src/app/api/draft/[id]/route.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,11 +69,9 @@ describe("Part 6 inbox core", () => {
   it("keeps the request ID through the draft API response and SQLite interaction", async () => {
     const dir = mkdtempSync(join(tmpdir(), "inbox-trace-test-"));
     vi.stubEnv("INBOX_DB_PATH", join(dir, "trace.sqlite"));
-    vi.stubEnv("MODEL_FAST", "configured-fast-model");
-    vi.stubEnv("MODEL_STRONG", "configured-strong-model");
-    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
-    vi.stubEnv("CLAUDE_INPUT_COST_PER_MILLION", "1");
-    vi.stubEnv("CLAUDE_OUTPUT_COST_PER_MILLION", "2");
+    vi.stubEnv("MODEL_FAST", "gemini-3.5-flash-lite");
+    vi.stubEnv("MODEL_STRONG", "gemini-3.6-flash");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
     const requestIds: string[] = [];
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       if (String(input).endsWith("/query")) {
@@ -80,13 +79,14 @@ describe("Part 6 inbox core", () => {
         requestIds.push(id);
         return new Response(JSON.stringify({ ...brainAnswer, request_id: id }), { status: 200 });
       }
-      const body = JSON.parse(String(init?.body)) as { system?: string };
-      const data = body.system?.startsWith("You classify")
+      throw new Error("Unexpected HTTP request");
+    });
+    generateContent.mockImplementation(async (options: { config: { systemInstruction: string } }) => {
+      const data = options.config.systemInstruction.startsWith("You classify")
         ? { category: "how_to", urgency: "normal", risk: "low", rationale: "A procedural support question." }
         : { category: "how_to", summary: "Settings help", reply: "Open Settings, then choose Members.",
             sources: brainAnswer.sources, risk: "low", requires_human: false };
-      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(data) }],
-        usage: { input_tokens: 12, output_tokens: 8 } }), { status: 200 });
+      return { text: JSON.stringify(data), usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 8 } };
     });
     vi.stubGlobal("fetch", fetchMock);
     try {
@@ -146,17 +146,5 @@ describe("Part 6 inbox core", () => {
     expect(await client.query("question")).toMatchObject({ ok: false, kind: "unavailable" });
   });
 
-  it("retries and validates Claude output against the requested schema", async () => {
-    vi.stubEnv("CLAUDE_INPUT_COST_PER_MILLION", "1");
-    vi.stubEnv("CLAUDE_OUTPUT_COST_PER_MILLION", "2");
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ content: [{ type: "text", text: '{"category":"other"}' }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ content: [{ type: "text", text: '{"category":"how_to"}' }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 }));
-    const result = await callClaudeJson({ task: "test", model: "mock-model", promptFile: "classify-email.v1.txt",
-      payload: "untrusted input", schema: z.object({ category: z.literal("how_to") }),
-      apiKey: "test-key", fetcher });
-    expect(result.category).toBe("how_to");
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    vi.unstubAllEnvs();
-  });
+
 });

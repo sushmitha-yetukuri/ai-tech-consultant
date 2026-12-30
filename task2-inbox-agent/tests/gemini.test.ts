@@ -3,20 +3,18 @@ import { z } from "zod";
 
 const generate = vi.hoisted(() => vi.fn());
 vi.mock("@google/genai", () => ({ GoogleGenAI: class { models = { generateContent: generate }; } }));
-import { callClaudeJson } from "../src/drafting/claude.js";
+import { callGeminiJson } from "../src/drafting/gemini.js";
 import { geminiRates } from "../src/drafting/gemini.js";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
 describe("Gemini provider", () => {
   it("switches providers and retries invalid structured output", async () => {
-    vi.stubEnv("LLM_PROVIDER", "gemini");
     vi.stubEnv("GEMINI_API_KEY", "test");
-    vi.stubEnv("GEMINI_MODEL_FAST", "gemini-3.5-flash-lite");
     vi.stubEnv("GEMINI_INPUT_COST_PER_MILLION", "");
     vi.stubEnv("GEMINI_OUTPUT_COST_PER_MILLION", "");
     generate.mockResolvedValueOnce({ text: "invalid" }).mockResolvedValueOnce({ text: '{"category":"how_to"}' });
-    const result = await callClaudeJson({ task: "email_classification", model: "claude-test",
+    const result = await callGeminiJson({ task: "email_classification", model: "gemini-3.5-flash-lite",
       promptFile: "classify-email.v1.txt", payload: "test", schema: z.object({ category: z.string() }) });
     expect(result.category).toBe("how_to");
     expect(generate).toHaveBeenCalledTimes(2);

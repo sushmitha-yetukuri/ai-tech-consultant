@@ -59,6 +59,8 @@ def create_app(store: ProjectStore | None = None) -> FastAPI:
         temp_path = Path(tempfile.gettempdir()) / f"scope-{uuid4().hex}.txt"
         try:
             temp_path.write_text(text, encoding="utf-8")
+            if not os.getenv("GEMINI_API_KEY"):
+                raise HTTPException(503, "GEMINI_API_KEY is required")
             model_fast, model_strong = os.getenv("MODEL_FAST", ""), os.getenv("MODEL_STRONG", "")
             try:
                 fast = scope_model("fast", model_fast)

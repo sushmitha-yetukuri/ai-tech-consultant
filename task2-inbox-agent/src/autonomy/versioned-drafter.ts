@@ -4,11 +4,11 @@ import type { EmailRecord } from "../email/schema.js";
 import { z } from "zod";
 import { draftSchema, type Draft } from "../drafting/schemas.js";
 import type { Drafter } from "../drafting/drafter.js";
-import { callPart7Claude } from "./model-caller.js";
+import { callGemini } from "./model-caller.js";
 
 export type DraftPromptVersion = "v1" | "v2";
 
-export class VersionedClaudeDrafter implements Drafter {
+export class VersionedGeminiDrafter implements Drafter {
   constructor(private readonly model: string, private readonly promptVersion: DraftPromptVersion) {}
 
   async draft(email: EmailRecord, classification: Classification, brain: BrainResponse): Promise<Draft> {
@@ -25,7 +25,7 @@ export class VersionedClaudeDrafter implements Drafter {
         if (!found) context.addIssue({ code: z.ZodIssueCode.custom, message: "Draft sources must match retrieved Brain evidence" });
       }
     });
-    const result = await callPart7Claude({
+    const result = await callGemini({
       task: "email_draft",
       model: this.model,
       promptFile: this.promptVersion === "v1" ? "draft-reply.v1.txt" : "draft.v2.txt",

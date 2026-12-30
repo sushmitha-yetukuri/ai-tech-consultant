@@ -17,7 +17,7 @@ else
   set +a
 fi
 
-required=(MODEL_FAST MODEL_STRONG ANTHROPIC_API_KEY CLAUDE_INPUT_COST_PER_MILLION CLAUDE_OUTPUT_COST_PER_MILLION HOURLY_RATE CURRENCY)
+required=(MODEL_FAST MODEL_STRONG GEMINI_API_KEY HOURLY_RATE CURRENCY)
 missing=()
 for name in "${required[@]}"; do
   if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi

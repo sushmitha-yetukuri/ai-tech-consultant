@@ -9,7 +9,7 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-For live runs, set `ANTHROPIC_API_KEY`, `MODEL_FAST`, `MODEL_STRONG`, `CLAUDE_INPUT_COST_PER_MILLION`, and `CLAUDE_OUTPUT_COST_PER_MILLION`. The Brain base URL is `BRAIN_URL` (default `http://localhost:8000`); set `BRAIN_API_KEY` when the Brain requires it. `LLM_TIMEOUT_SECONDS` controls model requests. Set `HOURLY_RATE` and `CURRENCY` or pass the rate and currency on the command line.
+For live runs, set `GEMINI_API_KEY`, `MODEL_FAST`, `MODEL_STRONG`. The Brain base URL is `BRAIN_URL` (default `http://localhost:8000`); set `BRAIN_API_KEY` when the Brain requires it. `LLM_TIMEOUT_SECONDS` controls model requests. Set `HOURLY_RATE` and `CURRENCY` or pass the rate and currency on the command line.
 
 Run a transcript from this folder:
 
@@ -33,7 +33,7 @@ Tests use mocked model and Brain clients. They verify source traceability, stabl
 
 ## Part 8 pipeline
 
-The transcript analyst, project requirement merger, HTTP-only Brain feasibility agent, scope agent, estimator, and proposal agent have separate Pydantic contracts. Claude calls use versioned prompts, schema/source validation retries, and structured token, cost, and latency logs. Missing or weak Brain evidence produces `needs_clarification`. The A/B/C files are replaceable sample transcripts; the loader also accepts common speaker/timestamp layouts. The Docker image packages the FastAPI review server, prompts, and transcript fixtures. The CLI remains available through `python -m app.run`.
+The transcript analyst, project requirement merger, HTTP-only Brain feasibility agent, scope agent, estimator, and proposal agent have separate Pydantic contracts. Gemini calls use versioned prompts, schema/source validation retries, and structured token, cost, and latency logs. Missing or weak Brain evidence produces `needs_clarification`. The A/B/C files are replaceable sample transcripts; the loader also accepts common speaker/timestamp layouts. The Docker image packages the FastAPI review server, prompts, and transcript fixtures. The CLI remains available through `python -m app.run`.
 
 ## Part 9 review, revisions, and evaluations
 
